@@ -566,7 +566,7 @@ function updateShapeExport() {
   $("#selectedShapeTitle").textContent = shape.name;
   $("#selectedShapeType").textContent = shape.type === "polygon" ? "Polígono" : "Círculo";
   $("#shapeOutput").value =
-    state.shapeFormat === "wkt" ? shapeToWkt(shape) : shapeToGeoJson(shape);
+    state.shapeFormat === "wkt" ? shapeToEditableWkt(shape) : shapeToGeoJson(shape);
 
   if (shape.type === "polygon") {
     const coordinates = getPolygonCoordinates(shape.overlay);
@@ -574,7 +574,7 @@ function updateShapeExport() {
     $("#shapeMetricLabel").textContent = "Área aprox.";
     $("#shapeMetricValue").textContent = formatArea(polygonAreaSquareMeters(coordinates));
   } else {
-    $("#shapeVertexCount").textContent = CIRCLE_SEGMENTS;
+    $("#shapeVertexCount").textContent = "—";
     $("#shapeMetricLabel").textContent = "Radio";
     $("#shapeMetricValue").textContent = formatDistance(shape.overlay.getRadius());
   }

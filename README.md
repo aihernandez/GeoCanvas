@@ -343,7 +343,9 @@ maps/
   locales adecuadas para la inspección visual, no cálculos catastrales.
 - WKT y GeoJSON no poseen un círculo estándar con centro y radio; por eso
   GeoCanvas utiliza la extensión `CIRCLE` y propiedades GeoJSON adicionales.
-- El WKT individual de un círculo se exporta como un polígono aproximado de 72
-  segmentos.
+- El WKT individual de un círculo se exporta como `CIRCLE (longitud latitud,
+  radio_metros)`, la misma extensión que usa la lista de zonas. El GeoJSON de un
+  círculo sí se aproxima con un polígono de 72 segmentos (con `center` y
+  `radiusMeters` para reconstruirlo).
 - El trabajo no se guarda automáticamente: descarga la configuración para
   conservarla y restaurarla después.
