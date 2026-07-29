@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geocanvas.app/schemas/geocanvas-map-config.schema.json",
+  "title": "GeoCanvas map configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "settings", "zones", "points"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema": { "const": "geocanvas-map-config" },
+    "version": { "const": 2 },
+    "exportedAt": { "type": "string" },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["edgeThresholdMeters"],
+      "properties": {
+        "edgeThresholdMeters": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      }
+    },
+    "view": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["center", "zoom"],
+          "properties": {
+            "center": {
+              "type": "array",
+              "prefixItems": [
+                { "type": "number", "minimum": -180, "maximum": 180 },
+                { "type": "number", "minimum": -90, "maximum": 90 }
+              ],
+              "items": false
+            },
+            "zoom": { "type": "number", "minimum": 0, "maximum": 30 }
+          }
+        }
+      ]
+    },
+    "zones": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/zone" }
+    },
+    "points": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/point" }
+    },
+    "trajectory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/trajectoryPoint" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "maxLength": 60 },
+    "zone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zona"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "zona": { "type": "string", "minLength": 1 }
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["punto"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "punto": { "type": "string", "minLength": 1 }
+      }
+    },
+    "trajectoryPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["punto", "t", "accuracy_m"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "punto": { "type": "string", "minLength": 1 },
+        "t": { "type": "string" },
+        "accuracy_m": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

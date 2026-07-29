@@ -46,7 +46,8 @@ const assets = await Promise.all(
     return {
       path: publicPath,
       base64: contents.toString("base64"),
-      contentType: mimeTypes[extname(absolutePath).toLowerCase()] ?? "application/octet-stream",
+      contentType:
+        mimeTypes[extname(absolutePath).toLowerCase()] ?? "application/octet-stream",
     };
   }),
 );

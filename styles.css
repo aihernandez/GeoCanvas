@@ -173,7 +173,10 @@ textarea:focus-visible {
   cursor: pointer;
   font-size: 12px;
   font-weight: 800;
-  transition: transform 150ms ease, box-shadow 150ms ease, background 150ms ease;
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease,
+    background 150ms ease;
 }
 
 .button:hover {
@@ -390,7 +393,9 @@ textarea:focus-visible {
   font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
 }
 
 .tool-button[data-tooltip]::after {
@@ -479,7 +484,9 @@ kbd {
   border-radius: 5px;
   color: #6b7773;
   background: var(--paper);
-  font: 500 9px "DM Mono", monospace;
+  font:
+    500 9px "DM Mono",
+    monospace;
 }
 
 .map-summary {
@@ -661,7 +668,9 @@ kbd {
   border: 0;
   color: var(--ink);
   background: transparent;
-  font: 500 10px "DM Mono", monospace;
+  font:
+    500 10px "DM Mono",
+    monospace;
 }
 
 .number-field span {
@@ -838,7 +847,10 @@ kbd {
   border-radius: 10px;
   cursor: pointer;
   background: #fff;
-  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
 }
 
 .list-item:hover {
@@ -950,7 +962,9 @@ kbd {
   overflow: hidden;
   margin-top: 3px;
   color: #7a8682;
-  font: 400 9px "DM Mono", monospace;
+  font:
+    400 9px "DM Mono",
+    monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1027,7 +1041,9 @@ kbd {
   cursor: pointer;
   color: #89938f;
   background: transparent;
-  font: 500 9px "DM Mono", monospace;
+  font:
+    500 9px "DM Mono",
+    monospace;
 }
 
 .format-tab.active {
@@ -1058,7 +1074,9 @@ kbd {
   border-radius: 9px;
   color: #34413d;
   background: #f7f9f6;
-  font: 400 9px/1.65 "DM Mono", monospace;
+  font:
+    400 9px/1.65 "DM Mono",
+    monospace;
 }
 
 .points-export textarea {
@@ -1113,7 +1131,9 @@ kbd {
 
 .metadata-grid strong {
   margin-top: 3px;
-  font: 500 10px "DM Mono", monospace;
+  font:
+    500 10px "DM Mono",
+    monospace;
 }
 
 .distance-point-tool {
@@ -1143,7 +1163,9 @@ kbd {
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  font: 500 11px "DM Mono", monospace;
+  font:
+    500 11px "DM Mono",
+    monospace;
   color: var(--ink);
 }
 
@@ -1190,7 +1212,9 @@ kbd {
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  font: 500 11px "DM Mono", monospace;
+  font:
+    500 11px "DM Mono",
+    monospace;
   color: var(--ink);
 }
 
@@ -1217,7 +1241,9 @@ kbd {
 .config-preview-modal textarea {
   width: 100%;
   min-height: 320px;
-  font: 500 11px "DM Mono", monospace;
+  font:
+    500 11px "DM Mono",
+    monospace;
 }
 
 .modal-backdrop {
@@ -1330,7 +1356,9 @@ kbd {
   border-radius: 9px;
   color: var(--ink);
   background: #fff;
-  font: 400 11px "DM Mono", monospace;
+  font:
+    400 11px "DM Mono",
+    monospace;
 }
 
 .input-with-icon button {
@@ -1478,7 +1506,9 @@ kbd {
 .data-format-row small {
   margin-top: 3px;
   color: #7d8884;
-  font: 400 8px "DM Mono", monospace;
+  font:
+    400 8px "DM Mono",
+    monospace;
 }
 
 .data-format-switch {
@@ -1497,7 +1527,9 @@ kbd {
   cursor: pointer;
   color: #73807b;
   background: transparent;
-  font: 500 9px "DM Mono", monospace;
+  font:
+    500 9px "DM Mono",
+    monospace;
 }
 
 .data-format-switch button.active {
@@ -1546,7 +1578,9 @@ kbd {
   border-radius: 9px;
   color: #34413d;
   background: #f8faf7;
-  font: 400 9px/1.6 "DM Mono", monospace;
+  font:
+    400 9px/1.6 "DM Mono",
+    monospace;
 }
 
 .data-list-actions {
@@ -1600,7 +1634,9 @@ kbd {
   color: inherit;
   background: #fbfcfa;
   text-align: left;
-  transition: border-color 150ms ease, background 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
 }
 
 .json-dropzone:hover,
@@ -1663,7 +1699,9 @@ kbd {
 
 .help-steps article > span {
   color: var(--mint-dark);
-  font: 500 10px "DM Mono", monospace;
+  font:
+    500 10px "DM Mono",
+    monospace;
 }
 
 .help-steps strong {
@@ -1761,7 +1799,9 @@ kbd {
   border-radius: 7px;
   color: #35423e;
   background: #f6f8f5;
-  font: 500 9px/1.5 "DM Mono", monospace;
+  font:
+    500 9px/1.5 "DM Mono",
+    monospace;
 }
 
 .point-popup-edge-distance {
@@ -1850,7 +1890,9 @@ kbd {
   opacity: 0;
   pointer-events: none;
   transform: translateY(10px);
-  transition: opacity 180ms ease, transform 180ms ease;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
 }
 
 .toast.show {

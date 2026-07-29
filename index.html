@@ -62,10 +62,14 @@
               <span class="eyebrow">Lienzo listo</span>
               <h1>Conecta tu mapa</h1>
               <p>
-                Agrega una clave de Google Maps para empezar a dibujar y
-                exportar geometrías.
+                Agrega una clave de Google Maps para empezar a dibujar y exportar
+                geometrías.
               </p>
-              <button class="button button-primary" id="placeholderApiButton" type="button">
+              <button
+                class="button button-primary"
+                id="placeholderApiButton"
+                type="button"
+              >
                 <i data-lucide="plug-zap"></i>
                 Conectar Google Maps
               </button>
@@ -113,10 +117,22 @@
           </nav>
 
           <div class="map-actions">
-            <button class="map-action" id="locateButton" type="button" aria-label="Ir a mi ubicación" data-tooltip="Mi ubicación">
+            <button
+              class="map-action"
+              id="locateButton"
+              type="button"
+              aria-label="Ir a mi ubicación"
+              data-tooltip="Mi ubicación"
+            >
               <i data-lucide="locate-fixed"></i>
             </button>
-            <button class="map-action" id="fitButton" type="button" aria-label="Ajustar a objetos" data-tooltip="Ver todo">
+            <button
+              class="map-action"
+              id="fitButton"
+              type="button"
+              aria-label="Ajustar a objetos"
+              data-tooltip="Ver todo"
+            >
               <i data-lucide="scan"></i>
             </button>
           </div>
@@ -140,17 +156,33 @@
               <span class="eyebrow">Inspector</span>
               <h2>Datos del mapa</h2>
             </div>
-            <button class="icon-button danger-subtle" id="clearAllButton" type="button" aria-label="Eliminar todo" data-tooltip="Limpiar mapa">
+            <button
+              class="icon-button danger-subtle"
+              id="clearAllButton"
+              type="button"
+              aria-label="Eliminar todo"
+              data-tooltip="Limpiar mapa"
+            >
               <i data-lucide="trash-2"></i>
             </button>
           </div>
 
           <div class="segment-tabs" role="tablist" aria-label="Tipo de elemento">
-            <button class="segment-tab active" type="button" data-panel="shapesPanel" role="tab">
+            <button
+              class="segment-tab active"
+              type="button"
+              data-panel="shapesPanel"
+              role="tab"
+            >
               Geometrías
               <span id="shapeBadge">0</span>
             </button>
-            <button class="segment-tab" type="button" data-panel="pointsPanel" role="tab">
+            <button
+              class="segment-tab"
+              type="button"
+              data-panel="pointsPanel"
+              role="tab"
+            >
               Puntos
               <span id="pointBadge">0</span>
             </button>
@@ -181,9 +213,21 @@
                   <span class="type-pill" id="selectedShapeType">—</span>
                 </div>
 
-                <div class="format-tabs" role="tablist" aria-label="Formato de exportación de geometría">
-                  <button class="format-tab active" type="button" data-shape-format="wkt">WKT</button>
-                  <button class="format-tab" type="button" data-shape-format="geojson">GeoJSON</button>
+                <div
+                  class="format-tabs"
+                  role="tablist"
+                  aria-label="Formato de exportación de geometría"
+                >
+                  <button
+                    class="format-tab active"
+                    type="button"
+                    data-shape-format="wkt"
+                  >
+                    WKT
+                  </button>
+                  <button class="format-tab" type="button" data-shape-format="geojson">
+                    GeoJSON
+                  </button>
                 </div>
 
                 <div class="code-field">
@@ -219,18 +263,35 @@
                   <div class="distance-point-fields">
                     <label>
                       Distancia (m)
-                      <input id="pointDistanceInput" type="number" min="0" step="1" value="20" />
+                      <input
+                        id="pointDistanceInput"
+                        type="number"
+                        min="0"
+                        step="1"
+                        value="20"
+                      />
                     </label>
                     <label>
                       Rumbo (°)
-                      <input id="pointBearingInput" type="number" min="0" max="360" step="1" value="0" />
+                      <input
+                        id="pointBearingInput"
+                        type="number"
+                        min="0"
+                        max="360"
+                        step="1"
+                        value="0"
+                      />
                     </label>
                   </div>
                   <label class="distance-point-mode">
                     <input id="pointInside" type="checkbox" />
                     Hacia adentro del borde (si no, hacia afuera)
                   </label>
-                  <button class="small-button" id="addPointAtDistanceButton" type="button">
+                  <button
+                    class="small-button"
+                    id="addPointAtDistanceButton"
+                    type="button"
+                  >
                     <i data-lucide="map-pin"></i>
                     Agregar punto
                   </button>
@@ -244,7 +305,12 @@
                   <h3>Lista de puntos</h3>
                   <p>Los puntos se pueden arrastrar y eliminar.</p>
                 </div>
-                <button class="small-button" id="copyAllPointsButton" type="button" disabled>
+                <button
+                  class="small-button"
+                  id="copyAllPointsButton"
+                  type="button"
+                  disabled
+                >
                   <i data-lucide="copy"></i>
                   Copiar lista
                 </button>
@@ -253,7 +319,9 @@
               <div class="empty-state compact" id="pointsEmpty">
                 <span class="empty-icon coral"><i data-lucide="map-pin"></i></span>
                 <h4>Agrega tu primer punto</h4>
-                <p>Activa la herramienta de punto y haz clic en cualquier lugar del mapa.</p>
+                <p>
+                  Activa la herramienta de punto y haz clic en cualquier lugar del mapa.
+                </p>
               </div>
               <div class="item-list points-list" id="pointsList"></div>
 
@@ -264,10 +332,24 @@
                     <h3>Todos los puntos</h3>
                   </div>
                 </div>
-                <div class="format-tabs" role="tablist" aria-label="Formato de exportación de puntos">
-                  <button class="format-tab active" type="button" data-points-format="coordinates">Lista</button>
-                  <button class="format-tab" type="button" data-points-format="wkt">WKT</button>
-                  <button class="format-tab" type="button" data-points-format="geojson">GeoJSON</button>
+                <div
+                  class="format-tabs"
+                  role="tablist"
+                  aria-label="Formato de exportación de puntos"
+                >
+                  <button
+                    class="format-tab active"
+                    type="button"
+                    data-points-format="coordinates"
+                  >
+                    Lista
+                  </button>
+                  <button class="format-tab" type="button" data-points-format="wkt">
+                    WKT
+                  </button>
+                  <button class="format-tab" type="button" data-points-format="geojson">
+                    GeoJSON
+                  </button>
                 </div>
                 <div class="code-field">
                   <textarea
@@ -312,24 +394,47 @@
             </div>
             <label class="trajectory-toggle">
               <input id="exportTrajectory" type="checkbox" />
-              <span>Incluir <strong>trayectoria</strong> (puntos en orden, con tiempo y precisión)</span>
+              <span
+                >Incluir <strong>trayectoria</strong> (puntos en orden, con tiempo y
+                precisión)</span
+              >
             </label>
             <div class="trajectory-options" id="trajectoryOptions" hidden>
               <label>
                 Intervalo (s)
-                <input id="trajectoryIntervalInput" type="number" min="1" step="1" value="10" />
+                <input
+                  id="trajectoryIntervalInput"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value="10"
+                />
               </label>
               <label>
                 Precisión (m)
-                <input id="trajectoryAccuracyInput" type="number" min="0" step="1" value="10" />
+                <input
+                  id="trajectoryAccuracyInput"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="10"
+                />
               </label>
             </div>
             <div class="config-actions">
-              <button class="button button-ghost" id="visualizeConfigButton" type="button">
+              <button
+                class="button button-ghost"
+                id="visualizeConfigButton"
+                type="button"
+              >
                 <i data-lucide="eye"></i>
                 Visualizar
               </button>
-              <button class="download-config-button" id="downloadConfigButton" type="button">
+              <button
+                class="download-config-button"
+                id="downloadConfigButton"
+                type="button"
+              >
                 <i data-lucide="download"></i>
                 <span>Descargar configuración</span>
               </button>
@@ -340,22 +445,41 @@
     </div>
 
     <div class="modal-backdrop" id="apiModal" hidden>
-      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
-        <button class="modal-close" id="closeApiModal" type="button" aria-label="Cerrar">
+      <section
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="apiModalTitle"
+      >
+        <button
+          class="modal-close"
+          id="closeApiModal"
+          type="button"
+          aria-label="Cerrar"
+        >
           <i data-lucide="x"></i>
         </button>
         <span class="modal-icon"><i data-lucide="key-round"></i></span>
         <span class="eyebrow">Configuración</span>
         <h2 id="apiModalTitle">Conecta Google Maps</h2>
         <p>
-          Ingresa una clave con <strong>Maps JavaScript API</strong> habilitada.
-          La clave se usa únicamente en tu navegador.
+          Ingresa una clave con <strong>Maps JavaScript API</strong> habilitada. La
+          clave se usa únicamente en tu navegador.
         </p>
         <label class="field-label" for="apiKeyInput">Google Maps API key</label>
         <div class="input-with-icon">
           <i data-lucide="key"></i>
-          <input id="apiKeyInput" type="password" autocomplete="off" placeholder="AIza…" />
-          <button id="toggleKeyVisibility" type="button" aria-label="Mostrar u ocultar clave">
+          <input
+            id="apiKeyInput"
+            type="password"
+            autocomplete="off"
+            placeholder="AIza…"
+          />
+          <button
+            id="toggleKeyVisibility"
+            type="button"
+            aria-label="Mostrar u ocultar clave"
+          >
             <i data-lucide="eye"></i>
           </button>
         </div>
@@ -368,10 +492,15 @@
         </label>
         <div class="modal-note">
           <i data-lucide="shield-check"></i>
-          <span>Por seguridad, restringe la clave a los dominios donde publicarás esta página.</span>
+          <span
+            >Por seguridad, restringe la clave a los dominios donde publicarás esta
+            página.</span
+          >
         </div>
         <div class="modal-actions">
-          <button class="button button-ghost" id="cancelApiButton" type="button">Cancelar</button>
+          <button class="button button-ghost" id="cancelApiButton" type="button">
+            Cancelar
+          </button>
           <button class="button button-primary" id="connectApiButton" type="button">
             <span>Conectar mapa</span>
             <i data-lucide="arrow-right"></i>
@@ -382,8 +511,18 @@
     </div>
 
     <div class="modal-backdrop" id="helpModal" hidden>
-      <section class="modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
-        <button class="modal-close" id="closeHelpModal" type="button" aria-label="Cerrar">
+      <section
+        class="modal help-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="helpModalTitle"
+      >
+        <button
+          class="modal-close"
+          id="closeHelpModal"
+          type="button"
+          aria-label="Cerrar"
+        >
           <i data-lucide="x"></i>
         </button>
         <span class="eyebrow">Guía rápida</span>
@@ -411,13 +550,29 @@
             </div>
           </article>
         </div>
-        <button class="button button-dark button-full" id="helpDoneButton" type="button">Entendido</button>
+        <button
+          class="button button-dark button-full"
+          id="helpDoneButton"
+          type="button"
+        >
+          Entendido
+        </button>
       </section>
     </div>
 
     <div class="modal-backdrop" id="dataModal" hidden>
-      <section class="modal data-modal" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle">
-        <button class="modal-close" id="closeDataModal" type="button" aria-label="Cerrar">
+      <section
+        class="modal data-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dataModalTitle"
+      >
+        <button
+          class="modal-close"
+          id="closeDataModal"
+          type="button"
+          aria-label="Cerrar"
+        >
           <i data-lucide="x"></i>
         </button>
         <div class="data-modal-heading">
@@ -425,7 +580,9 @@
           <div>
             <span class="eyebrow">Importar y exportar</span>
             <h2 id="dataModalTitle">Datos del mapa</h2>
-            <p>Carga zonas y puntos mediante listas o restaura una configuración JSON.</p>
+            <p>
+              Carga zonas y puntos mediante listas o restaura una configuración JSON.
+            </p>
           </div>
         </div>
 
@@ -436,7 +593,11 @@
               JSON con WKT: { "name": "Zona Norte", "zona": "POLYGON (...)" }
             </small>
           </div>
-          <div class="data-format-switch" role="tablist" aria-label="Formato de las listas">
+          <div
+            class="data-format-switch"
+            role="tablist"
+            aria-label="Formato de las listas"
+          >
             <button class="active" type="button" data-data-format="wkt">WKT</button>
             <button type="button" data-data-format="geojson">GeoJSON</button>
           </div>
@@ -446,7 +607,9 @@
           <label class="data-list-field">
             <span>
               <strong>Polígonos y círculos</strong>
-              <small id="zonesInputHelp">Objeto/arreglo JSON con zona, o WKT puro.</small>
+              <small id="zonesInputHelp"
+                >Objeto/arreglo JSON con zona, o WKT puro.</small
+              >
             </span>
             <textarea
               id="zonesDataInput"
@@ -457,7 +620,9 @@
           <label class="data-list-field">
             <span>
               <strong>Puntos o dispositivos</strong>
-              <small id="pointsInputHelp">Objeto/arreglo JSON con punto, o POINT puro.</small>
+              <small id="pointsInputHelp"
+                >Objeto/arreglo JSON con punto, o POINT puro.</small
+              >
             </span>
             <textarea
               id="pointsDataInput"
@@ -476,11 +641,19 @@
             </span>
           </label>
           <div>
-            <button class="button button-ghost" id="refreshDataListsButton" type="button">
+            <button
+              class="button button-ghost"
+              id="refreshDataListsButton"
+              type="button"
+            >
               <i data-lucide="refresh-cw"></i>
               Tomar del mapa
             </button>
-            <button class="button button-primary" id="loadDataListsButton" type="button">
+            <button
+              class="button button-primary"
+              id="loadDataListsButton"
+              type="button"
+            >
               <i data-lucide="map-pinned"></i>
               Cargar listas
             </button>
@@ -489,12 +662,20 @@
 
         <div class="data-divider"><span>o restaura un archivo completo</span></div>
 
-        <input id="configFileInput" type="file" accept=".json,application/json" hidden />
+        <input
+          id="configFileInput"
+          type="file"
+          accept=".json,application/json"
+          hidden
+        />
         <button class="json-dropzone" id="jsonDropzone" type="button">
           <span class="dropzone-icon"><i data-lucide="file-up"></i></span>
           <span>
             <strong>Arrastra aquí tu configuración JSON</strong>
-            <small>También puedes hacer clic para seleccionar el archivo. La carga reemplaza el mapa actual.</small>
+            <small
+              >También puedes hacer clic para seleccionar el archivo. La carga reemplaza
+              el mapa actual.</small
+            >
           </span>
         </button>
         <p class="form-error data-error" id="dataError" role="alert"></p>
@@ -502,8 +683,18 @@
     </div>
 
     <div class="modal-backdrop" id="renameModal" hidden>
-      <section class="modal rename-modal" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
-        <button class="modal-close" id="closeRenameModal" type="button" aria-label="Cerrar">
+      <section
+        class="modal rename-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="renameModalTitle"
+      >
+        <button
+          class="modal-close"
+          id="closeRenameModal"
+          type="button"
+          aria-label="Cerrar"
+        >
           <i data-lucide="x"></i>
         </button>
         <span class="modal-icon"><i data-lucide="pencil-line"></i></span>
@@ -524,7 +715,9 @@
           />
         </div>
         <div id="renameCoordinatesField" hidden>
-          <label class="field-label" for="renameCoordinatesInput">Latitud, longitud</label>
+          <label class="field-label" for="renameCoordinatesInput"
+            >Latitud, longitud</label
+          >
           <div class="input-with-icon">
             <i data-lucide="map-pin"></i>
             <input
@@ -537,7 +730,9 @@
         </div>
         <p class="form-error" id="renameError" role="alert"></p>
         <div class="modal-actions">
-          <button class="button button-ghost" id="cancelRenameButton" type="button">Cancelar</button>
+          <button class="button button-ghost" id="cancelRenameButton" type="button">
+            Cancelar
+          </button>
           <button class="button button-primary" id="saveRenameButton" type="button">
             <i data-lucide="check"></i>
             Guardar nombre
@@ -547,16 +742,33 @@
     </div>
 
     <div class="modal-backdrop" id="configPreviewModal" hidden>
-      <section class="modal config-preview-modal" role="dialog" aria-modal="true" aria-labelledby="configPreviewTitle">
-        <button class="modal-close" id="closeConfigPreviewModal" type="button" aria-label="Cerrar">
+      <section
+        class="modal config-preview-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="configPreviewTitle"
+      >
+        <button
+          class="modal-close"
+          id="closeConfigPreviewModal"
+          type="button"
+          aria-label="Cerrar"
+        >
           <i data-lucide="x"></i>
         </button>
         <span class="modal-icon"><i data-lucide="eye"></i></span>
         <span class="eyebrow">Configuración</span>
         <h2 id="configPreviewTitle">Vista previa del JSON</h2>
-        <p>Las fechas de exportación y trayectoria se generan nuevamente al descargar.</p>
+        <p>
+          Las fechas de exportación y trayectoria se generan nuevamente al descargar.
+        </p>
         <div class="code-field">
-          <textarea id="configPreviewOutput" readonly spellcheck="false" aria-label="JSON de la configuración"></textarea>
+          <textarea
+            id="configPreviewOutput"
+            readonly
+            spellcheck="false"
+            aria-label="JSON de la configuración"
+          ></textarea>
           <button class="copy-button" id="copyConfigPreviewButton" type="button">
             <i data-lucide="copy"></i>
             Copiar

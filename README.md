@@ -81,7 +81,7 @@ El sitio publicado es privado y requiere acceso autorizado.
   - selector de archivo;
   - arrastrar y soltar el archivo sobre la aplicación.
 - Descarga de toda la configuración desde la barra lateral.
-- Botón **Visualizar** junto a *Descargar configuración*: genera una vista previa
+- Botón **Visualizar** junto a _Descargar configuración_: genera una vista previa
   del JSON y permite copiarla sin descargar el archivo. Las fechas de exportación
   y trayectoria se recalculan al pulsar **Descargar configuración**.
 - Restauración de zonas, puntos, nombres y distancia de proximidad.
@@ -251,14 +251,19 @@ El botón **Descargar configuración** genera un archivo JSON con el esquema
 ```
 
 La carga sigue siendo compatible con archivos `geocanvas-map-config` versión 1.
-Al restaurar un archivo completo se reemplaza el contenido actual del mapa.
+Antes de restaurar, la configuración pasa por una migración explícita a la
+versión actual y después se valida con el JSON Schema de
+`schemas/geocanvas-map-config.schema.json`. Los archivos con versiones futuras,
+campos desconocidos o valores fuera de rango se rechazan con un mensaje
+descriptivo. Al restaurar un archivo completo se reemplaza el contenido actual
+del mapa.
 
 ### Trayectoria (opcional)
 
 Por defecto la exportación es **plana**: los puntos van en `points` sin orden ni
 tiempo. Si se marca **Incluir trayectoria** antes de descargar, se agrega además un
 objeto `trajectory` con los puntos **en orden de la lista**, cada uno con un
-timestamp (`t`, espaciados por el *intervalo* configurable) y una precisión
+timestamp (`t`, espaciados por el _intervalo_ configurable) y una precisión
 (`accuracy_m`). Representa un dispositivo **moviéndose** — para simular su recorrido
 frame a frame, no solo posiciones sueltas:
 
@@ -267,11 +272,16 @@ frame a frame, no solo posiciones sueltas:
   "schema": "geocanvas-map-config",
   "version": 2,
   "settings": { "edgeThresholdMeters": 20 },
-  "zones": [ { "name": "Planta", "zona": "CIRCLE (-99.13 19.43, 500)" } ],
-  "points": [ { "name": "Equipo 01", "punto": "POINT (-99.13 19.4354)" } ],
+  "zones": [{ "name": "Planta", "zona": "CIRCLE (-99.13 19.43, 500)" }],
+  "points": [{ "name": "Equipo 01", "punto": "POINT (-99.13 19.4354)" }],
   "trajectory": {
     "path": [
-      { "name": "Equipo 01", "punto": "POINT (-99.13 19.4354)", "t": "2026-07-29T10:00:00.000Z", "accuracy_m": 10 }
+      {
+        "name": "Equipo 01",
+        "punto": "POINT (-99.13 19.4354)",
+        "t": "2026-07-29T10:00:00.000Z",
+        "accuracy_m": 10
+      }
     ]
   }
 }
@@ -282,18 +292,24 @@ importar un archivo, `trajectory` se ignora (los puntos se recargan de `points`)
 
 ## Tecnologías
 
-| Tecnología | Uso |
-| --- | --- |
-| HTML5 | Estructura semántica de la aplicación y modales |
-| CSS3 | Diseño responsive, estados visuales y componentes |
-| JavaScript ES Modules | Estado, geometría, importación/exportación e interacción |
-| Google Maps JavaScript API | Mapa, polígonos, círculos, límites e InfoWindow |
-| Advanced Markers | Marcadores arrastrables y clicables |
-| Vite 7 | Servidor de desarrollo y compilación |
-| Node.js | Script de preparación del artefacto de publicación |
-| Lucide 0.468.0 | Iconografía cargada desde CDN |
-| Google Fonts | Tipografías Manrope y DM Mono |
-| OpenAI Sites | Alojamiento de la aplicación compilada |
+| Tecnología                 | Uso                                                                |
+| -------------------------- | ------------------------------------------------------------------ |
+| HTML5                      | Estructura semántica de la aplicación y modales                    |
+| CSS3                       | Diseño responsive, estados visuales y componentes                  |
+| JavaScript ES Modules      | Módulos separados de mapa, UI, geometría, formatos y configuración |
+| Web Workers                | Clasificación de puntos fuera del hilo principal en cargas grandes |
+| Ajv 8                      | Validación del archivo de configuración mediante JSON Schema       |
+| Google Maps JavaScript API | Mapa, polígonos, círculos, límites e InfoWindow                    |
+| Advanced Markers           | Marcadores arrastrables y clicables                                |
+| Vite 7                     | Servidor de desarrollo y compilación                               |
+| Vitest                     | Pruebas unitarias de geometría, formatos y migraciones             |
+| Playwright                 | Pruebas de los flujos principales en Chromium                      |
+| ESLint y Prettier          | Análisis estático y formato reproducible                           |
+| GitHub Actions             | Lint, cobertura, build y pruebas E2E por commit/PR                 |
+| Node.js                    | Script de preparación del artefacto de publicación                 |
+| Lucide 0.468.0             | Iconografía cargada desde CDN                                      |
+| Google Fonts               | Tipografías Manrope y DM Mono                                      |
+| OpenAI Sites               | Alojamiento de la aplicación compilada                             |
 
 No se utiliza un framework frontend, una base de datos, un backend ni una
 librería geoespacial externa.
@@ -309,6 +325,17 @@ Cada edición de una zona, movimiento de un punto o cambio del umbral vuelve a
 calcular los estados. La serialización WKT, GeoJSON y JSON se realiza directamente
 en el navegador.
 
+`app.js` funciona como orquestador del mapa. Las responsabilidades reutilizables
+se encuentran en módulos independientes:
+
+- `src/geometry.js`: cálculos geográficos y clasificación pura;
+- `src/formats.js`: lectura y escritura WKT/GeoJSON;
+- `src/configuration.js`: validación y migraciones de configuración;
+- `src/ui.js`: utilidades de interfaz, modales, copia y notificaciones;
+- `src/keyed-list.js`: reconciliación incremental de listas;
+- `src/point-status-client.js`: selección entre cálculo síncrono y Worker;
+- `src/point-status.worker.js`: clasificación en segundo plano.
+
 ### Estrategia de rendimiento
 
 - Los eventos continuos de edición y redimensionamiento se agrupan con
@@ -318,9 +345,16 @@ en el navegador.
 - Antes de recorrer los segmentos de un polígono se calcula la distancia de cada
   punto a su bounding box. Los puntos claramente alejados se descartan sin hacer
   el cálculo geométrico completo.
-- Cuando solo cambia el estado de proximidad se actualizan las clases y etiquetas
-  de los puntos existentes; la lista completa se reconstruye únicamente cuando
-  cambia su estructura, nombre o posición.
+- Las listas de zonas y puntos se reconcilian por identificador. Agregar,
+  eliminar, mover o renombrar conserva los nodos existentes y usa listeners
+  delegados.
+- Cuando solo cambia el estado de proximidad se actualizan únicamente las clases
+  y etiquetas afectadas.
+- Al superar 500 comparaciones punto-zona, la clasificación se ejecuta en un Web
+  Worker cargado de forma diferida. Si el Worker no está disponible, se usa la
+  misma implementación de forma síncrona.
+- Ajv y el JSON Schema se cargan dinámicamente solo al importar una
+  configuración completa.
 - Los listeners y overlays temporales se eliminan al borrar o reemplazar
   elementos.
 - El build usa nombres de assets con hash, caché inmutable para assets versionados
@@ -331,15 +365,18 @@ El build de Vite genera los archivos estáticos. Posteriormente,
 como el punto de entrada del hosting y agrega encabezados básicos de seguridad y
 reglas de caché.
 
-## Requisitos
+## Requisitos y soporte
 
-- Node.js compatible con Vite 7.
+- Node.js 20.19 o posterior.
 - npm.
 - Una API key de Google Cloud.
 - **Maps JavaScript API** habilitada en el proyecto de Google Cloud.
-- Un navegador moderno con JavaScript habilitado.
+- Una de las dos versiones estables más recientes de Chrome, Edge, Firefox o
+  Safari.
 
 La geolocalización es opcional y requiere permiso del navegador.
+La política completa de soporte y actualización está en
+[`docs/DEPENDENCY_POLICY.md`](docs/DEPENDENCY_POLICY.md).
 
 ## Ejecución local
 
@@ -361,9 +398,33 @@ npm run build
 
 # Vista previa del build de Vite
 npm run preview
+
+# Lint y formato
+npm run lint
+npm run format:check
+
+# Pruebas unitarias y cobertura
+npm run test
+npm run test:coverage
+
+# Pruebas E2E en Chromium
+npm run test:e2e
+
+# Validación local completa
+npm run check
 ```
 
 La salida de producción se genera en `dist/`.
+
+## Calidad e integración continua
+
+Vitest cubre las reglas geométricas, WKT/GeoJSON, JSON Schema y las migraciones.
+Playwright comprueba que la aplicación complete su arranque y que se puedan abrir
+los flujos de API, datos y ayuda. El workflow `.github/workflows/ci.yml` ejecuta
+estas verificaciones en cada pull request y en cada push a `main`.
+
+Dependabot revisa semanalmente las dependencias npm y mensualmente las acciones
+de GitHub. Los umbrales de cobertura se encuentran en `vitest.config.js`.
 
 ## Configuración de Google Maps
 
@@ -394,15 +455,18 @@ mediante `google.maps.importLibrary()`.
 
 ```text
 maps/
-├── .openai/
-│   └── hosting.json          # Identificador del proyecto de Sites
-├── scripts/
-│   └── prepare-sites.mjs     # Empaquetado del build para el hosting
-├── app.js                    # Estado, mapa, geometría e importación/exportación
+├── .github/                  # CI y actualizaciones automatizadas
+├── .openai/hosting.json      # Identificador del proyecto de Sites
+├── docs/                     # Política de navegadores y dependencias
+├── e2e/                      # Pruebas Playwright
+├── schemas/                  # JSON Schema de configuración
+├── scripts/                  # Empaquetado para Sites
+├── src/                      # Geometría, formatos, UI, configuración y Worker
+├── tests/                    # Pruebas unitarias Vitest
+├── app.js                    # Orquestación del mapa y estado de la sesión
 ├── index.html                # Interfaz y modales
 ├── styles.css                # Diseño visual y responsive
-├── package.json              # Scripts y dependencia de Vite
-├── package-lock.json         # Versiones resueltas de npm
+├── package.json              # Scripts, soporte y dependencias
 └── README.md                 # Documentación del proyecto
 ```
 
@@ -415,7 +479,7 @@ maps/
 - WKT y GeoJSON no poseen un círculo estándar con centro y radio; por eso
   GeoCanvas utiliza la extensión `CIRCLE` y propiedades GeoJSON adicionales.
 - El WKT individual de un círculo se exporta como `CIRCLE (longitud latitud,
-  radio_metros)`, la misma extensión que usa la lista de zonas. El GeoJSON de un
+radio_metros)`, la misma extensión que usa la lista de zonas. El GeoJSON de un
   círculo sí se aproxima con un polígono de 72 segmentos (con `center` y
   `radiusMeters` para reconstruirlo).
 - El trabajo no se guarda automáticamente: descarga la configuración para
