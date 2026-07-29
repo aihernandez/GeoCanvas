@@ -35,6 +35,12 @@ El sitio publicado es privado y requiere acceso autorizado.
 ### Puntos o dispositivos
 
 - Creación de uno o varios puntos, incluso dentro de un polígono o círculo.
+- Creación de un punto a una **distancia y rumbo exactos** desde el centro de la
+  zona seleccionada (círculo: su centro; polígono: su centroide). Se ingresan la
+  distancia en metros y el rumbo en grados (0° = norte) desde el panel de la zona.
+  Sirve para ubicar un dispositivo justo en el borde o dentro de la banda de una
+  geocerca sin depender del arrastre — p. ej. a 470 m del centro de un círculo de
+  500 m para probar la entrada.
 - Marcadores arrastrables.
 - Lista numerada de todos los puntos.
 - Centrado, renombrado, copia de coordenadas y eliminación individual.

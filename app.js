@@ -623,6 +623,57 @@ function addPoint(position) {
   renderAll();
 }
 
+function shapeCenter(shape) {
+  if (shape.type === "circle") {
+    return latLngLiteral(shape.overlay.getCenter());
+  }
+  const coordinates = getPolygonCoordinates(shape.overlay);
+  const total = coordinates.reduce(
+    (accumulator, point) => ({
+      lat: accumulator.lat + point.lat,
+      lng: accumulator.lng + point.lng,
+    }),
+    { lat: 0, lng: 0 },
+  );
+  return { lat: total.lat / coordinates.length, lng: total.lng / coordinates.length };
+}
+
+function destinationPoint(origin, meters, bearingDegrees) {
+  const earthRadius = 6371008.8;
+  const angularDistance = meters / earthRadius;
+  const bearing = (bearingDegrees * Math.PI) / 180;
+  const lat1 = (origin.lat * Math.PI) / 180;
+  const lng1 = (origin.lng * Math.PI) / 180;
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(angularDistance) +
+      Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing),
+  );
+  const lng2 =
+    lng1 +
+    Math.atan2(
+      Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1),
+      Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2),
+    );
+  return { lat: (lat2 * 180) / Math.PI, lng: (lng2 * 180) / Math.PI };
+}
+
+function addPointAtDistance() {
+  const shape = state.shapes.find((item) => item.id === state.selectedShapeId);
+  if (!shape) {
+    showToast("Selecciona una zona primero", "alert-triangle");
+    return;
+  }
+  const distance = Number($("#pointDistanceInput").value);
+  if (!Number.isFinite(distance) || distance < 0) {
+    showToast("Distancia inválida", "alert-triangle");
+    return;
+  }
+  const bearingValue = Number($("#pointBearingInput").value);
+  const bearing = Number.isFinite(bearingValue) ? bearingValue : 0;
+  addPoint(destinationPoint(shapeCenter(shape), distance, bearing));
+  showToast(`Punto a ${formatDistance(distance)} (${bearing}°) del centro de ${shape.name}`);
+}
+
 function deletePoint(id) {
   const index = state.points.findIndex((point) => point.id === id);
   if (index < 0) return;
@@ -1947,6 +1998,8 @@ function bindUi() {
       updateShapeExport();
     });
   });
+
+  $("#addPointAtDistanceButton").addEventListener("click", addPointAtDistance);
 
   $$("[data-points-format]").forEach((button) => {
     button.addEventListener("click", () => {
