@@ -220,6 +220,16 @@ textarea:focus-visible {
   background: #79e0b9;
 }
 
+.button-danger {
+  color: #fff;
+  background: #c94f38;
+  box-shadow: 0 8px 24px rgba(201, 79, 56, 0.2);
+}
+
+.button-danger:hover {
+  background: #a83d29;
+}
+
 .button-full {
   width: 100%;
 }
@@ -1435,6 +1445,11 @@ kbd {
   width: 15px;
   height: 15px;
   color: var(--mint-dark);
+}
+
+.modal-icon.danger {
+  color: #a83d29;
+  background: var(--coral-soft);
 }
 
 .modal-actions {

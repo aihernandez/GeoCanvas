@@ -32,7 +32,7 @@ npm run test:e2e
 
 ## Pruebas unitarias
 
-Las 19 pruebas actuales se distribuyen así:
+Las 22 pruebas actuales se distribuyen así:
 
 - `tests/geometry.test.js`: distancias, punto en polígono, prioridades,
   proximidad, bounding box, área y transformación estable al mover o
@@ -58,19 +58,22 @@ se validan con Playwright.
 
 ## Pruebas E2E
 
-`e2e/app.spec.js` comprueba tres flujos:
+`e2e/app.spec.js` comprueba cuatro flujos:
 
 1. arranque completo, contenido principal y ausencia de errores de página;
 2. apertura de los diálogos de API, datos y ayuda, con WKT predeterminado;
-3. generación desde la interfaz de una configuración JSON versión 2 válida.
+3. generación desde la interfaz de una configuración JSON versión 2 válida;
+4. creación de un punto con un mapa simulado, cancelación de la limpieza y
+   eliminación confirmada del marcador y de su estado en la interfaz.
 
 `app.js` agrega `data-app-ready="true"` al elemento `html` después de terminar el
 bootstrap. Playwright espera esa señal antes de interactuar para evitar carreras
 entre la llegada del HTML y la activación de JavaScript.
 
-Las pruebas automáticas no almacenan ni utilizan una API key real. Por eso no
-crean overlays en Google Maps ni prueban servicios externos. Antes de publicar
-un cambio en dibujo o marcadores se debe comprobar manualmente:
+Las pruebas automáticas no almacenan ni utilizan una API key real. El flujo de
+limpieza sustituye la carga externa por una implementación mínima de Map y
+AdvancedMarkerElement; así valida el marcador sin llamar servicios de Google.
+Antes de publicar un cambio en dibujo o marcadores se debe comprobar manualmente:
 
 - conexión con una key restringida al dominio de prueba;
 - creación y edición de polígono y círculo;

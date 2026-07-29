@@ -42,7 +42,8 @@ El sitio publicado es privado y requiere acceso autorizado.
 - Modificación del centro y radio de los círculos.
 - Nombres editables para polígonos y círculos.
 - Centrado individual de una zona en el mapa.
-- Eliminación individual o limpieza completa del mapa.
+- Eliminación individual o limpieza completa del mapa. La limpieza muestra una
+  confirmación integrada con el total de zonas y puntos que se eliminarán.
 - Visualización del número de vértices y área aproximada de un polígono.
 - Visualización del radio de un círculo.
 - Exportación y copia de la zona seleccionada como WKT o GeoJSON.

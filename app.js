@@ -1450,15 +1450,15 @@ function addPointDescriptor(descriptor, { render = true } = {}) {
 function resetMapData({ render = true } = {}) {
   hideResizeBox();
   state.shapes.forEach((shape) => {
-    shape.eventHandles.forEach((listener) => listener.remove());
-    shape.overlay.setMap(null);
+    shape.eventHandles.forEach((listener) => listener?.remove?.());
+    shape.overlay?.setMap?.(null);
   });
   state.points.forEach((point) => {
-    point.dragHandler?.remove();
-    point.marker.removeEventListener("gmp-click", point.clickHandler);
-    point.marker.map = null;
+    point.dragHandler?.remove?.();
+    point.marker?.removeEventListener?.("gmp-click", point.clickHandler);
+    if (point.marker) point.marker.map = null;
   });
-  state.pointInfoWindow?.close();
+  state.pointInfoWindow?.close?.();
   state.openPointId = null;
   state.shapes = [];
   state.points = [];
@@ -1631,13 +1631,29 @@ function renderAll() {
   updateShapeExport();
 }
 
-function clearAll() {
+function openClearMapConfirmation() {
   if (!state.shapes.length && !state.points.length) {
     showToast("El mapa ya está vacío", "info");
     return;
   }
-  if (!window.confirm("¿Eliminar todas las geometrías y puntos del mapa?")) return;
 
+  const parts = [];
+  if (state.shapes.length) {
+    parts.push(
+      `${state.shapes.length} ${state.shapes.length === 1 ? "zona" : "zonas"}`,
+    );
+  }
+  if (state.points.length) {
+    parts.push(
+      `${state.points.length} ${state.points.length === 1 ? "punto" : "puntos"}`,
+    );
+  }
+  $("#clearMapSummary").textContent = parts.join(" y ");
+  openModal($("#clearMapModal"));
+}
+
+function clearAll() {
+  closeModal($("#clearMapModal"));
   resetMapData();
   showToast("Mapa limpio", "trash-2");
 }
@@ -1977,6 +1993,13 @@ function bindUi() {
     state.renameTarget = null;
     closeModal($("#renameModal"));
   });
+  $("#closeClearMapModal").addEventListener("click", () =>
+    closeModal($("#clearMapModal")),
+  );
+  $("#cancelClearMapButton").addEventListener("click", () =>
+    closeModal($("#clearMapModal")),
+  );
+  $("#confirmClearMapButton").addEventListener("click", clearAll);
   $("#saveRenameButton").addEventListener("click", saveRename);
   $("#renameInput").addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
@@ -2038,7 +2061,7 @@ function bindUi() {
   $("#copyPointsOutputButton").addEventListener("click", () =>
     copyText($("#pointsOutput").value, "Puntos copiados"),
   );
-  $("#clearAllButton").addEventListener("click", clearAll);
+  $("#clearAllButton").addEventListener("click", openClearMapConfirmation);
   $("#fitButton").addEventListener("click", fitAll);
   $("#locateButton").addEventListener("click", locateUser);
   $("#downloadConfigButton").addEventListener("click", downloadMapConfiguration);

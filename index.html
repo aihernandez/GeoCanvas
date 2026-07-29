@@ -741,6 +741,40 @@
       </section>
     </div>
 
+    <div class="modal-backdrop" id="clearMapModal" hidden>
+      <section
+        class="modal clear-map-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="clearMapModalTitle"
+      >
+        <button
+          class="modal-close"
+          id="closeClearMapModal"
+          type="button"
+          aria-label="Cerrar"
+        >
+          <i data-lucide="x"></i>
+        </button>
+        <span class="modal-icon danger"><i data-lucide="trash-2"></i></span>
+        <span class="eyebrow">Acción irreversible</span>
+        <h2 id="clearMapModalTitle">¿Limpiar todo el mapa?</h2>
+        <p>
+          Se eliminarán <strong id="clearMapSummary"></strong>. Esta acción no se puede
+          deshacer.
+        </p>
+        <div class="modal-actions">
+          <button class="button button-ghost" id="cancelClearMapButton" type="button">
+            Cancelar
+          </button>
+          <button class="button button-danger" id="confirmClearMapButton" type="button">
+            <i data-lucide="trash-2"></i>
+            Limpiar mapa
+          </button>
+        </div>
+      </section>
+    </div>
+
     <div class="modal-backdrop" id="configPreviewModal" hidden>
       <section
         class="modal config-preview-modal"
