@@ -309,6 +309,23 @@ Cada edición de una zona, movimiento de un punto o cambio del umbral vuelve a
 calcular los estados. La serialización WKT, GeoJSON y JSON se realiza directamente
 en el navegador.
 
+### Estrategia de rendimiento
+
+- Los eventos continuos de edición y redimensionamiento se agrupan con
+  `requestAnimationFrame`, de modo que solo se procesa un refresco por frame.
+- Los vértices, límites, centros y radios se leen una vez por ciclo de
+  clasificación, no una vez por cada punto.
+- Antes de recorrer los segmentos de un polígono se calcula la distancia de cada
+  punto a su bounding box. Los puntos claramente alejados se descartan sin hacer
+  el cálculo geométrico completo.
+- Cuando solo cambia el estado de proximidad se actualizan las clases y etiquetas
+  de los puntos existentes; la lista completa se reconstruye únicamente cuando
+  cambia su estructura, nombre o posición.
+- Los listeners y overlays temporales se eliminan al borrar o reemplazar
+  elementos.
+- El build usa nombres de assets con hash, caché inmutable para assets versionados
+  y compresión del proveedor de hosting.
+
 El build de Vite genera los archivos estáticos. Posteriormente,
 `scripts/prepare-sites.mjs` los incorpora a `dist/server/index.js`, que funciona
 como el punto de entrada del hosting y agrega encabezados básicos de seguridad y

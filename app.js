@@ -18,6 +18,13 @@ const state = {
   circleDraft: null,
   circleCenter: null,
   resizeBox: null,
+  refreshFrame: null,
+  pendingRefresh: {
+    shapeExport: false,
+    shapesList: false,
+    pointStatuses: false,
+    pointPopup: false,
+  },
   listeners: [],
   toastTimer: null,
   idCounter: 1,
@@ -39,6 +46,47 @@ function refreshIcons() {
       attrs: { "aria-hidden": "true" },
     });
   }
+}
+
+function resetPendingRefresh() {
+  state.pendingRefresh = {
+    shapeExport: false,
+    shapesList: false,
+    pointStatuses: false,
+    pointPopup: false,
+  };
+}
+
+function cancelScheduledRefresh() {
+  if (state.refreshFrame !== null) {
+    cancelAnimationFrame(state.refreshFrame);
+    state.refreshFrame = null;
+  }
+  resetPendingRefresh();
+}
+
+function scheduleMapRefresh({
+  shapeExport = true,
+  shapesList = true,
+  pointStatuses = true,
+  pointPopup = true,
+} = {}) {
+  state.pendingRefresh.shapeExport ||= shapeExport;
+  state.pendingRefresh.shapesList ||= shapesList;
+  state.pendingRefresh.pointStatuses ||= pointStatuses;
+  state.pendingRefresh.pointPopup ||= pointStatuses && pointPopup;
+  if (state.refreshFrame !== null) return;
+
+  state.refreshFrame = requestAnimationFrame(() => {
+    state.refreshFrame = null;
+    const pending = state.pendingRefresh;
+    resetPendingRefresh();
+    if (pending.pointStatuses) {
+      refreshPointStatuses({ reopenPopup: pending.pointPopup });
+    }
+    if (pending.shapesList) renderShapesList();
+    if (pending.shapeExport) updateShapeExport();
+  });
 }
 
 function showToast(message, icon = "check") {
@@ -327,28 +375,16 @@ function addShape(type, overlay) {
     const path = overlay.getPath();
     ["set_at", "insert_at", "remove_at"].forEach((eventName) => {
       shape.eventHandles.push(
-        path.addListener(eventName, () => {
-          if (state.selectedShapeId === shape.id) updateShapeExport();
-          renderShapesList();
-          refreshPointStatuses();
-        }),
+        path.addListener(eventName, () => scheduleMapRefresh()),
       );
     });
     shape.eventHandles.push(
-      overlay.addListener("dragend", () => {
-        updateShapeExport();
-        renderShapesList();
-        refreshPointStatuses();
-      }),
+      overlay.addListener("dragend", () => scheduleMapRefresh()),
     );
   } else {
     ["center_changed", "radius_changed"].forEach((eventName) => {
       shape.eventHandles.push(
-        overlay.addListener(eventName, () => {
-          if (state.selectedShapeId === shape.id) updateShapeExport();
-          renderShapesList();
-          refreshPointStatuses();
-        }),
+        overlay.addListener(eventName, () => scheduleMapRefresh()),
       );
     });
   }
@@ -503,9 +539,7 @@ function showResizeBox(shape) {
     box.handles.forEach(({ key, marker }) => {
       marker.position = resizeHandlePosition(currentEdges, key);
     });
-    updateShapeExport();
-    renderShapesList();
-    refreshPointStatuses();
+    scheduleMapRefresh();
   }));
   // Un clic (no arrastre) sobre el recuadro lo quita → vuelve a la edición de
   // vértices del polígono. Volver a clickear la zona lo re-habilita.
@@ -758,9 +792,7 @@ function applyShapeEdit() {
     shape.overlay.setCenter(parsed.center);
     shape.overlay.setRadius(parsed.radiusMeters);
   }
-  updateShapeExport();
-  renderShapesList();
-  refreshPointStatuses();
+  scheduleMapRefresh();
   if (shape.type === "polygon" && state.selectedShapeId === shape.id) showResizeBox(shape);
   showToast("Geometría actualizada", "check");
 }
@@ -1004,6 +1036,10 @@ function renderPoints() {
     })
     .join("");
 
+  state.points.forEach((point) => {
+    point.listElement = list.querySelector(`[data-point-id="${point.id}"]`);
+  });
+
   list.querySelectorAll("[data-point-id]").forEach((item) => {
     item.addEventListener("click", () => {
       focusPoint(item.dataset.pointId);
@@ -1036,6 +1072,24 @@ function renderPoints() {
   });
   updatePointsExport();
   refreshIcons();
+}
+
+function updatePointStatusElements() {
+  if (state.points.some((point) => !point.listElement?.isConnected)) {
+    renderPoints();
+    return;
+  }
+  state.points.forEach((point) => {
+    const item = point.listElement;
+    item.className = `list-item point-status-${point.status}`;
+    const symbol = item.querySelector(".item-symbol.point");
+    if (symbol) symbol.className = `item-symbol point ${point.status}`;
+    const statusCopy = item.querySelector(".point-status-copy");
+    if (statusCopy) {
+      statusCopy.innerHTML =
+        `<i class="${point.status}"></i>${escapeHtml(pointStatusLabel(point))}`;
+    }
+  });
 }
 
 function focusPoint(id) {
@@ -1931,6 +1985,7 @@ function updatePointsExport() {
 }
 
 function renderAll() {
+  cancelScheduledRefresh();
   recalculatePointStatuses();
   const shapeCount = state.shapes.length;
   const pointCount = state.points.length;
@@ -2071,10 +2126,47 @@ function distanceToPolygonBoundaryMeters(point, vertices) {
   return minimumDistance;
 }
 
-function pointZoneState(point, shape) {
+function buildZoneEvaluation(shape) {
   if (shape.type === "circle") {
-    const center = latLngLiteral(shape.overlay.getCenter());
-    const signedDistance = distanceMeters(center, point) - shape.overlay.getRadius();
+    return {
+      type: "circle",
+      center: latLngLiteral(shape.overlay.getCenter()),
+      radiusMeters: shape.overlay.getRadius(),
+    };
+  }
+  const vertices = getPolygonCoordinates(shape.overlay);
+  return {
+    type: "polygon",
+    vertices,
+    bounds: vertices.reduce(
+      (bounds, vertex) => ({
+        north: Math.max(bounds.north, vertex.lat),
+        south: Math.min(bounds.south, vertex.lat),
+        east: Math.max(bounds.east, vertex.lng),
+        west: Math.min(bounds.west, vertex.lng),
+      }),
+      {
+        north: Number.NEGATIVE_INFINITY,
+        south: Number.POSITIVE_INFINITY,
+        east: Number.NEGATIVE_INFINITY,
+        west: Number.POSITIVE_INFINITY,
+      },
+    ),
+  };
+}
+
+function distanceToBoundsMeters(point, bounds) {
+  const nearest = {
+    lat: Math.max(bounds.south, Math.min(bounds.north, point.lat)),
+    lng: Math.max(bounds.west, Math.min(bounds.east, point.lng)),
+  };
+  return distanceMeters(point, nearest);
+}
+
+function pointZoneState(point, shape, evaluation = buildZoneEvaluation(shape)) {
+  if (evaluation.type === "circle") {
+    const signedDistance =
+      distanceMeters(evaluation.center, point) - evaluation.radiusMeters;
     const edgeDistance = Math.abs(signedDistance);
     if (edgeDistance <= state.edgeThresholdMeters) {
       return {
@@ -2090,9 +2182,17 @@ function pointZoneState(point, shape) {
     };
   }
 
-  const vertices = getPolygonCoordinates(shape.overlay);
-  const edgeDistance = distanceToPolygonBoundaryMeters(point, vertices);
-  const inside = pointInPolygon(point, vertices);
+  const boundsDistance = distanceToBoundsMeters(point, evaluation.bounds);
+  if (boundsDistance > state.edgeThresholdMeters) {
+    return {
+      status: "outside",
+      distance: Number.POSITIVE_INFINITY,
+      edgeSide: null,
+    };
+  }
+
+  const edgeDistance = distanceToPolygonBoundaryMeters(point, evaluation.vertices);
+  const inside = pointInPolygon(point, evaluation.vertices);
   if (edgeDistance <= state.edgeThresholdMeters) {
     return {
       status: "edge",
@@ -2109,12 +2209,16 @@ function pointZoneState(point, shape) {
 
 function recalculatePointStatuses() {
   const statusPriority = { unassigned: 0, outside: 1, edge: 2, inside: 3 };
+  const zoneEvaluations = state.shapes.map((shape) => ({
+    shape,
+    evaluation: buildZoneEvaluation(shape),
+  }));
   state.points.forEach((point) => {
     let best = { status: "unassigned", distance: null, edgeSide: null };
     const position = latLngLiteral(point.marker.position);
 
-    state.shapes.forEach((shape) => {
-      const candidate = pointZoneState(position, shape);
+    zoneEvaluations.forEach(({ shape, evaluation }) => {
+      const candidate = pointZoneState(position, shape, evaluation);
       if (
         statusPriority[candidate.status] > statusPriority[best.status] ||
         (candidate.status === best.status &&
@@ -2135,9 +2239,10 @@ function recalculatePointStatuses() {
   });
 }
 
-function refreshPointStatuses() {
+function refreshPointStatuses({ reopenPopup = false } = {}) {
   recalculatePointStatuses();
-  renderPoints();
+  updatePointStatusElements();
+  if (reopenPopup && state.openPointId) openPointPopup(state.openPointId);
 }
 
 function pointStatusLabel(point) {
@@ -2431,8 +2536,12 @@ function bindUi() {
     const value = Number(event.target.value);
     if (!Number.isFinite(value) || value <= 0) return;
     state.edgeThresholdMeters = Math.min(10000, Math.max(1, value));
-    refreshPointStatuses();
-    if (state.openPointId) openPointPopup(state.openPointId);
+    scheduleMapRefresh({
+      shapeExport: false,
+      shapesList: false,
+      pointStatuses: true,
+      pointPopup: true,
+    });
   });
   $("#edgeThresholdInput").addEventListener("change", (event) => {
     event.target.value = state.edgeThresholdMeters;
@@ -2472,9 +2581,11 @@ function bootstrap() {
 bootstrap();
 
 export {
+  buildZoneEvaluation,
   circleCoordinates,
   coordinatesToWktPolygon,
   distanceMeters,
+  distanceToBoundsMeters,
   distanceToPolygonBoundaryMeters,
   edgeDistanceAlongBearing,
   normalizeConfiguration,
@@ -2487,6 +2598,7 @@ export {
   pointZoneState,
   polygonAreaSquareMeters,
   replacePolygonPath,
+  scheduleMapRefresh,
   shapeCenter,
   startInlinePointRename,
 };
