@@ -35,6 +35,10 @@
         </div>
 
         <div class="topbar-actions">
+          <button class="button button-ghost" id="dataButton" type="button">
+            <i data-lucide="database"></i>
+            <span>Datos</span>
+          </button>
           <button class="button button-ghost" id="helpButton" type="button">
             <i data-lucide="circle-help"></i>
             <span>Ayuda</span>
@@ -256,6 +260,36 @@
               </div>
             </section>
           </div>
+
+          <footer class="inspector-footer">
+            <div class="proximity-setting">
+              <div>
+                <label for="edgeThresholdInput">Alerta de proximidad</label>
+                <small>Distancia máxima a la orilla</small>
+              </div>
+              <div class="number-field">
+                <input
+                  id="edgeThresholdInput"
+                  type="number"
+                  min="1"
+                  max="10000"
+                  step="1"
+                  value="20"
+                  aria-label="Distancia de proximidad en metros"
+                />
+                <span>m</span>
+              </div>
+            </div>
+            <div class="status-legend" aria-label="Estados de los puntos">
+              <span><i class="legend-dot inside"></i>Dentro</span>
+              <span><i class="legend-dot edge"></i>En orilla</span>
+              <span><i class="legend-dot outside"></i>Fuera</span>
+            </div>
+            <button class="download-config-button" id="downloadConfigButton" type="button">
+              <i data-lucide="download"></i>
+              <span>Descargar configuración</span>
+            </button>
+          </footer>
         </aside>
       </main>
     </div>
@@ -333,6 +367,92 @@
           </article>
         </div>
         <button class="button button-dark button-full" id="helpDoneButton" type="button">Entendido</button>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="dataModal" hidden>
+      <section class="modal data-modal" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle">
+        <button class="modal-close" id="closeDataModal" type="button" aria-label="Cerrar">
+          <i data-lucide="x"></i>
+        </button>
+        <div class="data-modal-heading">
+          <span class="modal-icon"><i data-lucide="database"></i></span>
+          <div>
+            <span class="eyebrow">Importar y exportar</span>
+            <h2 id="dataModalTitle">Datos del mapa</h2>
+            <p>Carga zonas y puntos mediante listas o restaura una configuración JSON.</p>
+          </div>
+        </div>
+
+        <div class="data-format-row">
+          <div>
+            <strong>Formato de las listas</strong>
+            <small id="dataFormatHint">
+              Nombre opcional: @name="Zona Norte"; POLYGON (...)
+            </small>
+          </div>
+          <div class="data-format-switch" role="tablist" aria-label="Formato de las listas">
+            <button class="active" type="button" data-data-format="wkt">WKT</button>
+            <button type="button" data-data-format="geojson">GeoJSON</button>
+          </div>
+        </div>
+
+        <div class="data-textarea-grid">
+          <label class="data-list-field">
+            <span>
+              <strong>Polígonos y círculos</strong>
+              <small id="zonesInputHelp">Un registro WKT por línea.</small>
+            </span>
+            <textarea
+              id="zonesDataInput"
+              spellcheck="false"
+              placeholder='@name="Zona Norte"; POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))'
+            ></textarea>
+          </label>
+          <label class="data-list-field">
+            <span>
+              <strong>Puntos o dispositivos</strong>
+              <small id="pointsInputHelp">Un POINT WKT por línea.</small>
+            </span>
+            <textarea
+              id="pointsDataInput"
+              spellcheck="false"
+              placeholder='@name="Equipo 01"; POINT (-99.133209 19.432608)'
+            ></textarea>
+          </label>
+        </div>
+
+        <div class="data-list-actions">
+          <label class="checkbox-row compact-checkbox">
+            <input id="replaceMapData" type="checkbox" checked />
+            <span>
+              <strong>Reemplazar elementos actuales</strong>
+              <small>Si se desactiva, las listas se agregarán al mapa.</small>
+            </span>
+          </label>
+          <div>
+            <button class="button button-ghost" id="refreshDataListsButton" type="button">
+              <i data-lucide="refresh-cw"></i>
+              Tomar del mapa
+            </button>
+            <button class="button button-primary" id="loadDataListsButton" type="button">
+              <i data-lucide="map-pinned"></i>
+              Cargar listas
+            </button>
+          </div>
+        </div>
+
+        <div class="data-divider"><span>o restaura un archivo completo</span></div>
+
+        <input id="configFileInput" type="file" accept=".json,application/json" hidden />
+        <button class="json-dropzone" id="jsonDropzone" type="button">
+          <span class="dropzone-icon"><i data-lucide="file-up"></i></span>
+          <span>
+            <strong>Arrastra aquí tu configuración JSON</strong>
+            <small>También puedes hacer clic para seleccionar el archivo. La carga reemplaza el mapa actual.</small>
+          </span>
+        </button>
+        <p class="form-error data-error" id="dataError" role="alert"></p>
       </section>
     </div>
 

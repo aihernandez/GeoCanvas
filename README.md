@@ -6,6 +6,9 @@ Editor web para dibujar polígonos, círculos y puntos sobre Google Maps. Permit
 - agregar, arrastrar, centrar, renombrar y eliminar múltiples puntos;
 - abrir cada punto para consultar y copiar su latitud y longitud;
 - actualizar el nombre de polígonos, círculos y puntos;
+- cargar listas de zonas y puntos en WKT extendido o GeoJSON;
+- guardar y restaurar toda la configuración mediante un archivo JSON;
+- clasificar puntos como dentro, cerca de la orilla o fuera de las zonas;
 - exportar geometrías como WKT o GeoJSON;
 - copiar una lista simple, WKT o GeoJSON de todos los puntos;
 - ajustar el mapa a todos los objetos o centrarlo en la ubicación del usuario.
@@ -24,6 +27,26 @@ por referente HTTP a los dominios donde utilizarás la herramienta.
 `npm run build` genera además el artefacto de servidor requerido por el hosting
 en `dist/server/index.js`; los archivos estáticos quedan incluidos en ese
 artefacto para que la página pueda servirse como una aplicación autocontenida.
+
+## Listas WKT con nombres
+
+Los nombres son opcionales y utilizan el prefijo `@name="...";`. Cada registro
+debe ocupar una línea:
+
+```text
+@name="Zona Norte"; POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))
+@name="Cobertura 01"; CIRCLE (-99.133209 19.432608, 250)
+@name="Equipo 01"; POINT (-99.133209 19.432608)
+```
+
+`CIRCLE (longitud latitud, radio_metros)` es una extensión propia porque WKT no
+define círculos con centro y radio. En GeoJSON, los nombres se guardan en
+`properties.name`; los círculos incluyen además `properties.center` y
+`properties.radiusMeters`.
+
+El archivo completo usa el esquema `geocanvas-map-config` versión 1 y contiene
+zonas, puntos, vista del mapa y distancia de proximidad. La API key nunca se
+incluye.
 
 ## Nota sobre círculos
 

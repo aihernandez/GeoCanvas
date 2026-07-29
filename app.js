@@ -11,6 +11,8 @@ const state = {
   renameTarget: null,
   shapeFormat: "wkt",
   pointsFormat: "coordinates",
+  dataFormat: "wkt",
+  edgeThresholdMeters: 20,
   polygonDraft: null,
   polygonVertices: [],
   circleDraft: null,
@@ -303,8 +305,12 @@ function addShape(type, overlay) {
   state.shapes.push(shape);
 
   shape.eventHandles.push(
-    overlay.addListener("click", () => {
-      if (state.mode === "select") selectShape(shape.id);
+    overlay.addListener("click", (event) => {
+      if (state.mode === "point" && event.latLng) {
+        addPoint(latLngLiteral(event.latLng));
+      } else if (state.mode === "select") {
+        selectShape(shape.id);
+      }
     }),
   );
 
@@ -315,6 +321,7 @@ function addShape(type, overlay) {
         path.addListener(eventName, () => {
           if (state.selectedShapeId === shape.id) updateShapeExport();
           renderShapesList();
+          refreshPointStatuses();
         }),
       );
     });
@@ -322,6 +329,7 @@ function addShape(type, overlay) {
       overlay.addListener("dragend", () => {
         updateShapeExport();
         renderShapesList();
+        refreshPointStatuses();
       }),
     );
   } else {
@@ -330,6 +338,7 @@ function addShape(type, overlay) {
         overlay.addListener(eventName, () => {
           if (state.selectedShapeId === shape.id) updateShapeExport();
           renderShapesList();
+          refreshPointStatuses();
         }),
       );
     });
@@ -587,8 +596,10 @@ function addPoint(position) {
     map: state.map,
     position,
     title: `Punto ${index}`,
+    collisionBehavior: google.maps.CollisionBehavior?.REQUIRED,
     gmpClickable: true,
     gmpDraggable: true,
+    zIndex: 1000 + state.points.length,
   });
   marker.append(createPinElement(state.points.length + 1));
 
@@ -596,11 +607,13 @@ function addPoint(position) {
     id: `point-${state.idCounter++}`,
     name: `Punto ${index}`,
     marker,
+    status: "unassigned",
+    distanceToEdge: null,
     dragHandler: null,
     clickHandler: null,
   };
   point.dragHandler = marker.addListener("dragend", () => {
-    renderPoints();
+    renderAll();
     if (state.openPointId === point.id) openPointPopup(point.id);
   });
   point.clickHandler = () => openPointPopup(point.id);
@@ -628,6 +641,7 @@ function deletePoint(id) {
 function renumberPoints() {
   state.points.forEach((point, index) => {
     point.marker.title = point.name;
+    point.marker.zIndex = 1000 + index;
     const label = point.marker.querySelector(".custom-pin span");
     if (label) label.textContent = index + 1;
   });
@@ -643,11 +657,14 @@ function renderPoints() {
     .map((point) => {
       const position = latLngLiteral(point.marker.position);
       return `
-        <article class="list-item" data-point-id="${point.id}">
-          <span class="item-symbol point"><i data-lucide="map-pin"></i></span>
+        <article class="list-item point-status-${point.status}" data-point-id="${point.id}">
+          <span class="item-symbol point ${point.status}"><i data-lucide="map-pin"></i></span>
           <span class="item-copy">
             <strong>${escapeHtml(point.name)}</strong>
             <small>${formatCoordinate(position.lat)}, ${formatCoordinate(position.lng)}</small>
+            <small class="point-status-copy">
+              <i class="${point.status}"></i>${escapeHtml(pointStatusLabel(point))}
+            </small>
           </span>
           <span class="item-actions">
             <button class="item-action" type="button" data-rename-point="${point.id}" aria-label="Cambiar nombre de ${escapeHtml(point.name)}" title="Cambiar nombre">
@@ -723,6 +740,17 @@ function openPointPopup(id) {
   const title = document.createElement("strong");
   title.className = "point-popup-title";
   title.textContent = point.name;
+  title.tabIndex = 0;
+  title.setAttribute("role", "button");
+  title.title = "Doble clic para cambiar el nombre";
+  title.setAttribute("aria-label", `Cambiar nombre de ${point.name}`);
+  title.addEventListener("dblclick", () => startInlinePointRename(point, title));
+  title.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === "F2") {
+      event.preventDefault();
+      startInlinePointRename(point, title);
+    }
+  });
   header.append(icon, title);
 
   const label = document.createElement("span");
@@ -768,6 +796,46 @@ function openPointPopup(id) {
   });
   state.openPointId = point.id;
   requestAnimationFrame(refreshIcons);
+}
+
+function startInlinePointRename(point, titleNode) {
+  if (!titleNode.isConnected || titleNode.parentElement?.querySelector("input")) return;
+  const input = document.createElement("input");
+  input.className = "point-popup-title-input";
+  input.type = "text";
+  input.maxLength = 60;
+  input.value = point.name;
+  input.setAttribute("aria-label", "Nuevo nombre del punto");
+  titleNode.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+  const finish = (save) => {
+    if (finished) return;
+    finished = true;
+    const name = input.value.trim().replace(/\s+/g, " ");
+    if (save && name) {
+      point.name = name;
+      point.marker.title = name;
+      titleNode.textContent = name;
+      titleNode.setAttribute("aria-label", `Cambiar nombre de ${name}`);
+      renderAll();
+      showToast("Nombre del punto actualizado", "check");
+    }
+    input.replaceWith(titleNode);
+  };
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      finish(true);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      finish(false);
+    }
+  });
+  input.addEventListener("blur", () => finish(true));
 }
 
 function getRenameEntity(kind, id) {
@@ -867,6 +935,499 @@ function pointsAsGeoJson() {
   );
 }
 
+function namedWktRecord(name, wkt) {
+  return name ? `@name=${JSON.stringify(name)}; ${wkt}` : wkt;
+}
+
+function zonesAsWkt() {
+  return state.shapes
+    .map((shape) => {
+      if (shape.type === "circle") {
+        const center = latLngLiteral(shape.overlay.getCenter());
+        return namedWktRecord(
+          shape.name,
+          `CIRCLE (${formatCoordinate(center.lng)} ${formatCoordinate(center.lat)}, ${Number(
+            shape.overlay.getRadius().toFixed(3),
+          )})`,
+        );
+      }
+      return namedWktRecord(shape.name, shapeToWkt(shape));
+    })
+    .join("\n");
+}
+
+function pointsAsNamedWkt() {
+  return state.points
+    .map((point) => {
+      const position = latLngLiteral(point.marker.position);
+      return namedWktRecord(
+        point.name,
+        `POINT (${formatCoordinate(position.lng)} ${formatCoordinate(position.lat)})`,
+      );
+    })
+    .join("\n");
+}
+
+function zonesAsGeoJson() {
+  return JSON.stringify(
+    {
+      type: "FeatureCollection",
+      features: state.shapes.map((shape) => JSON.parse(shapeToGeoJson(shape))),
+    },
+    null,
+    2,
+  );
+}
+
+function updateDataFormatUi() {
+  $$("[data-data-format]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.dataFormat === state.dataFormat);
+  });
+  const isWkt = state.dataFormat === "wkt";
+  $("#dataFormatHint").textContent = isWkt
+    ? 'Nombre opcional: @name="Zona Norte"; POLYGON (...)'
+    : "El nombre se lee desde properties.name de cada Feature.";
+  $("#zonesInputHelp").textContent = isWkt
+    ? "POLYGON o CIRCLE por línea."
+    : "FeatureCollection con Polygon o Circle.";
+  $("#pointsInputHelp").textContent = isWkt
+    ? "Un POINT por línea."
+    : "FeatureCollection con geometrías Point.";
+  $("#zonesDataInput").placeholder = isWkt
+    ? '@name="Zona Norte"; POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))'
+    : '{\n  "type": "FeatureCollection",\n  "features": []\n}';
+  $("#pointsDataInput").placeholder = isWkt
+    ? '@name="Equipo 01"; POINT (-99.133209 19.432608)'
+    : '{\n  "type": "FeatureCollection",\n  "features": []\n}';
+}
+
+function populateDataListsFromMap() {
+  if (state.dataFormat === "wkt") {
+    $("#zonesDataInput").value = zonesAsWkt();
+    $("#pointsDataInput").value = pointsAsNamedWkt();
+  } else {
+    $("#zonesDataInput").value = zonesAsGeoJson();
+    $("#pointsDataInput").value = pointsAsGeoJson();
+  }
+  $("#dataError").textContent = "";
+}
+
+function parseNamedWktRecord(line, lineNumber) {
+  const trimmed = line.trim();
+  const namedMatch = trimmed.match(/^@name\s*=\s*("(?:\\.|[^"\\])*")\s*;\s*(.+)$/i);
+  if (!namedMatch) return { name: null, wkt: trimmed };
+  try {
+    return { name: JSON.parse(namedMatch[1]), wkt: namedMatch[2].trim() };
+  } catch {
+    throw new Error(`Nombre inválido en la línea ${lineNumber}.`);
+  }
+}
+
+function parseCoordinatePair(value, lineNumber) {
+  const numbers = value.trim().split(/\s+/).map(Number);
+  if (
+    numbers.length < 2 ||
+    !Number.isFinite(numbers[0]) ||
+    !Number.isFinite(numbers[1])
+  ) {
+    throw new Error(`Coordenada inválida en la línea ${lineNumber}.`);
+  }
+  return { lng: numbers[0], lat: numbers[1] };
+}
+
+function removeClosingCoordinate(coordinates) {
+  if (coordinates.length < 2) return coordinates;
+  const first = coordinates[0];
+  const last = coordinates.at(-1);
+  if (
+    Math.abs(first.lat - last.lat) < 1e-10 &&
+    Math.abs(first.lng - last.lng) < 1e-10
+  ) {
+    return coordinates.slice(0, -1);
+  }
+  return coordinates;
+}
+
+function parseZonesWkt(text) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, index) => {
+      const lineNumber = index + 1;
+      const { name, wkt } = parseNamedWktRecord(line, lineNumber);
+      const polygonMatch = wkt.match(/^POLYGON\s*\(\((.+)\)\)\s*$/i);
+      if (polygonMatch) {
+        const coordinates = removeClosingCoordinate(
+          polygonMatch[1]
+            .split(",")
+            .map((pair) => parseCoordinatePair(pair, lineNumber)),
+        );
+        if (coordinates.length < 3) {
+          throw new Error(`El polígono de la línea ${lineNumber} necesita 3 vértices.`);
+        }
+        return { type: "polygon", name, coordinates };
+      }
+
+      const circleMatch = wkt.match(
+        /^CIRCLE\s*\(\s*([-+\d.eE]+)\s+([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*\)\s*$/i,
+      );
+      if (circleMatch) {
+        const lng = Number(circleMatch[1]);
+        const lat = Number(circleMatch[2]);
+        const radiusMeters = Number(circleMatch[3]);
+        if (![lng, lat, radiusMeters].every(Number.isFinite) || radiusMeters <= 0) {
+          throw new Error(`Círculo inválido en la línea ${lineNumber}.`);
+        }
+        return { type: "circle", name, center: { lat, lng }, radiusMeters };
+      }
+      throw new Error(`Geometría de zona no reconocida en la línea ${lineNumber}.`);
+    });
+}
+
+function parsePointsWkt(text) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, index) => {
+      const lineNumber = index + 1;
+      const { name, wkt } = parseNamedWktRecord(line, lineNumber);
+      const pointMatch = wkt.match(
+        /^POINT\s*\(\s*([-+\d.eE]+)\s+([-+\d.eE]+)\s*\)\s*$/i,
+      );
+      if (!pointMatch) throw new Error(`POINT inválido en la línea ${lineNumber}.`);
+      const lng = Number(pointMatch[1]);
+      const lat = Number(pointMatch[2]);
+      if (![lng, lat].every(Number.isFinite)) {
+        throw new Error(`Coordenada inválida en la línea ${lineNumber}.`);
+      }
+      return { name, position: { lat, lng } };
+    });
+}
+
+function normalizeGeoJsonFeatures(text, label) {
+  if (!text.trim()) return [];
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error(`${label}: el contenido GeoJSON no es JSON válido.`);
+  }
+  if (value.type === "FeatureCollection" && Array.isArray(value.features)) {
+    return value.features;
+  }
+  if (value.type === "Feature") return [value];
+  if (Array.isArray(value)) return value;
+  throw new Error(`${label}: usa un Feature o FeatureCollection.`);
+}
+
+function parseZonesGeoJson(text) {
+  return normalizeGeoJsonFeatures(text, "Zonas").map((feature, index) => {
+    const properties = feature.properties ?? {};
+    const shapeType = String(properties.shape ?? "").toLowerCase();
+    if (shapeType === "circle") {
+      const center = properties.center;
+      const radiusMeters = Number(properties.radiusMeters);
+      if (
+        !Array.isArray(center) ||
+        center.length < 2 ||
+        ![center[0], center[1], radiusMeters].every(Number.isFinite) ||
+        radiusMeters <= 0
+      ) {
+        throw new Error(`Círculo GeoJSON ${index + 1} sin centro o radio válido.`);
+      }
+      return {
+        type: "circle",
+        name: properties.name ?? null,
+        center: { lat: Number(center[1]), lng: Number(center[0]) },
+        radiusMeters,
+      };
+    }
+
+    if (feature.geometry?.type !== "Polygon") {
+      throw new Error(`La zona GeoJSON ${index + 1} no es Polygon ni Circle.`);
+    }
+    const ring = feature.geometry.coordinates?.[0];
+    if (!Array.isArray(ring)) {
+      throw new Error(`El polígono GeoJSON ${index + 1} no tiene coordenadas.`);
+    }
+    const coordinates = removeClosingCoordinate(
+      ring.map((coordinate) => ({
+        lat: Number(coordinate[1]),
+        lng: Number(coordinate[0]),
+      })),
+    );
+    if (
+      coordinates.length < 3 ||
+      coordinates.some(({ lat, lng }) => !Number.isFinite(lat) || !Number.isFinite(lng))
+    ) {
+      throw new Error(`El polígono GeoJSON ${index + 1} es inválido.`);
+    }
+    return { type: "polygon", name: properties.name ?? null, coordinates };
+  });
+}
+
+function parsePointsGeoJson(text) {
+  return normalizeGeoJsonFeatures(text, "Puntos").map((feature, index) => {
+    if (feature.geometry?.type !== "Point") {
+      throw new Error(`El elemento GeoJSON ${index + 1} no es Point.`);
+    }
+    const [lng, lat] = feature.geometry.coordinates ?? [];
+    if (![lng, lat].every(Number.isFinite)) {
+      throw new Error(`El punto GeoJSON ${index + 1} es inválido.`);
+    }
+    return {
+      name: feature.properties?.name ?? null,
+      position: { lat: Number(lat), lng: Number(lng) },
+    };
+  });
+}
+
+function createPolygonOverlay(coordinates) {
+  return new google.maps.Polygon({
+    map: state.map,
+    paths: coordinates,
+    strokeColor: "#157a5b",
+    strokeOpacity: 1,
+    strokeWeight: 2,
+    fillColor: "#68d7ad",
+    fillOpacity: 0.28,
+    editable: false,
+    draggable: false,
+    zIndex: 20,
+  });
+}
+
+function createCircleOverlay(center, radiusMeters) {
+  return new google.maps.Circle({
+    map: state.map,
+    center,
+    radius: radiusMeters,
+    strokeColor: "#4a72ff",
+    strokeOpacity: 1,
+    strokeWeight: 2,
+    fillColor: "#8099ff",
+    fillOpacity: 0.25,
+    editable: false,
+    draggable: false,
+    zIndex: 20,
+  });
+}
+
+function addZoneDescriptor(descriptor) {
+  const overlay =
+    descriptor.type === "polygon"
+      ? createPolygonOverlay(descriptor.coordinates)
+      : createCircleOverlay(descriptor.center, descriptor.radiusMeters);
+  addShape(descriptor.type, overlay);
+  if (descriptor.name) state.shapes.at(-1).name = String(descriptor.name).slice(0, 60);
+}
+
+function addPointDescriptor(descriptor) {
+  addPoint(descriptor.position);
+  if (descriptor.name) {
+    const point = state.points.at(-1);
+    point.name = String(descriptor.name).slice(0, 60);
+    point.marker.title = point.name;
+  }
+}
+
+function resetMapData({ render = true } = {}) {
+  state.shapes.forEach((shape) => {
+    shape.eventHandles.forEach((listener) => listener.remove());
+    shape.overlay.setMap(null);
+  });
+  state.points.forEach((point) => {
+    point.dragHandler?.remove();
+    point.marker.removeEventListener("gmp-click", point.clickHandler);
+    point.marker.map = null;
+  });
+  state.pointInfoWindow?.close();
+  state.openPointId = null;
+  state.shapes = [];
+  state.points = [];
+  state.selectedShapeId = null;
+  state.nameCounters = { polygon: 0, circle: 0, point: 0 };
+  cancelDraft();
+  if (render) renderAll();
+}
+
+function loadDataLists() {
+  if (!state.map) {
+    $("#dataError").textContent = "Conecta Google Maps antes de cargar las listas.";
+    return;
+  }
+  try {
+    const zones =
+      state.dataFormat === "wkt"
+        ? parseZonesWkt($("#zonesDataInput").value)
+        : parseZonesGeoJson($("#zonesDataInput").value);
+    const points =
+      state.dataFormat === "wkt"
+        ? parsePointsWkt($("#pointsDataInput").value)
+        : parsePointsGeoJson($("#pointsDataInput").value);
+    if (!zones.length && !points.length) {
+      throw new Error("Agrega al menos una zona o un punto.");
+    }
+    if ($("#replaceMapData").checked) resetMapData({ render: false });
+    zones.forEach(addZoneDescriptor);
+    points.forEach(addPointDescriptor);
+    renderAll();
+    fitAll();
+    $("#dataError").textContent = "";
+    closeModal($("#dataModal"));
+    showToast(`${zones.length} zonas y ${points.length} puntos cargados`, "file-check");
+  } catch (error) {
+    $("#dataError").textContent = error.message;
+  }
+}
+
+function buildMapConfiguration() {
+  const center = state.map ? latLngLiteral(state.map.getCenter()) : null;
+  return {
+    schema: "geocanvas-map-config",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    settings: {
+      edgeThresholdMeters: state.edgeThresholdMeters,
+    },
+    view: state.map
+      ? {
+          center: [roundCoordinate(center.lng), roundCoordinate(center.lat)],
+          zoom: state.map.getZoom(),
+        }
+      : null,
+    zones: state.shapes.map((shape) =>
+      shape.type === "polygon"
+        ? {
+            type: "polygon",
+            name: shape.name || undefined,
+            coordinates: getPolygonCoordinates(shape.overlay).map(({ lat, lng }) => [
+              roundCoordinate(lng),
+              roundCoordinate(lat),
+            ]),
+          }
+        : {
+            type: "circle",
+            name: shape.name || undefined,
+            center: [
+              roundCoordinate(latLngLiteral(shape.overlay.getCenter()).lng),
+              roundCoordinate(latLngLiteral(shape.overlay.getCenter()).lat),
+            ],
+            radiusMeters: Number(shape.overlay.getRadius().toFixed(3)),
+          },
+    ),
+    points: state.points.map((point) => {
+      const position = latLngLiteral(point.marker.position);
+      return {
+        name: point.name || undefined,
+        coordinates: [roundCoordinate(position.lng), roundCoordinate(position.lat)],
+      };
+    }),
+  };
+}
+
+function downloadMapConfiguration() {
+  const contents = JSON.stringify(buildMapConfiguration(), null, 2);
+  const blob = new Blob([contents], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `geocanvas-config-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast("Configuración descargada", "download");
+}
+
+function normalizeConfiguration(config) {
+  if (!config || config.schema !== "geocanvas-map-config" || config.version !== 1) {
+    throw new Error("El archivo no es una configuración GeoCanvas versión 1.");
+  }
+  const zones = (config.zones ?? []).map((zone, index) => {
+    if (zone.type === "polygon") {
+      const coordinates = (zone.coordinates ?? []).map(([lng, lat]) => ({
+        lat: Number(lat),
+        lng: Number(lng),
+      }));
+      if (
+        coordinates.length < 3 ||
+        coordinates.some(({ lat, lng }) => !Number.isFinite(lat) || !Number.isFinite(lng))
+      ) {
+        throw new Error(`Polígono ${index + 1} inválido en el archivo.`);
+      }
+      return { type: "polygon", name: zone.name ?? null, coordinates };
+    }
+    if (zone.type === "circle") {
+      const [lng, lat] = zone.center ?? [];
+      const radiusMeters = Number(zone.radiusMeters);
+      if (![lng, lat, radiusMeters].every(Number.isFinite) || radiusMeters <= 0) {
+        throw new Error(`Círculo ${index + 1} inválido en el archivo.`);
+      }
+      return {
+        type: "circle",
+        name: zone.name ?? null,
+        center: { lat: Number(lat), lng: Number(lng) },
+        radiusMeters,
+      };
+    }
+    throw new Error(`Tipo de zona no válido en la posición ${index + 1}.`);
+  });
+  const points = (config.points ?? []).map((point, index) => {
+    const [lng, lat] = point.coordinates ?? [];
+    if (![lng, lat].every(Number.isFinite)) {
+      throw new Error(`Punto ${index + 1} inválido en el archivo.`);
+    }
+    return {
+      name: point.name ?? null,
+      position: { lat: Number(lat), lng: Number(lng) },
+    };
+  });
+  return { zones, points };
+}
+
+function loadMapConfiguration(config) {
+  if (!state.map) {
+    throw new Error("Conecta Google Maps antes de cargar una configuración.");
+  }
+  const { zones, points } = normalizeConfiguration(config);
+  resetMapData({ render: false });
+  const threshold = Number(config.settings?.edgeThresholdMeters);
+  if (Number.isFinite(threshold) && threshold > 0) {
+    state.edgeThresholdMeters = Math.min(10000, Math.max(1, threshold));
+    $("#edgeThresholdInput").value = state.edgeThresholdMeters;
+  }
+  zones.forEach(addZoneDescriptor);
+  points.forEach(addPointDescriptor);
+  renderAll();
+
+  const [lng, lat] = config.view?.center ?? [];
+  const zoom = Number(config.view?.zoom);
+  if ([lng, lat, zoom].every(Number.isFinite)) {
+    state.map.setCenter({ lat: Number(lat), lng: Number(lng) });
+    state.map.setZoom(zoom);
+  } else {
+    fitAll();
+  }
+  populateDataListsFromMap();
+}
+
+async function handleConfigurationFile(file) {
+  if (!file) return;
+  try {
+    const config = JSON.parse(await file.text());
+    loadMapConfiguration(config);
+    $("#dataError").textContent = "";
+    closeModal($("#dataModal"));
+    showToast("Configuración restaurada", "file-check");
+  } catch (error) {
+    $("#dataError").textContent =
+      error instanceof SyntaxError ? "El archivo no contiene JSON válido." : error.message;
+  }
+}
+
 function updatePointsExport() {
   const exporters = {
     coordinates: pointsAsCoordinates,
@@ -877,6 +1438,7 @@ function updatePointsExport() {
 }
 
 function renderAll() {
+  recalculatePointStatuses();
   const shapeCount = state.shapes.length;
   const pointCount = state.points.length;
   $("#shapeCount").textContent = shapeCount;
@@ -895,23 +1457,7 @@ function clearAll() {
   }
   if (!window.confirm("¿Eliminar todas las geometrías y puntos del mapa?")) return;
 
-  state.shapes.forEach((shape) => {
-    shape.eventHandles.forEach((listener) => listener.remove());
-    shape.overlay.setMap(null);
-  });
-  state.points.forEach((point) => {
-    point.dragHandler?.remove();
-    point.marker.removeEventListener("gmp-click", point.clickHandler);
-    point.marker.map = null;
-  });
-  state.pointInfoWindow?.close();
-  state.openPointId = null;
-  state.shapes = [];
-  state.points = [];
-  state.selectedShapeId = null;
-  state.nameCounters = { polygon: 0, circle: 0, point: 0 };
-  cancelDraft();
-  renderAll();
+  resetMapData();
   showToast("Mapa limpio", "trash-2");
 }
 
@@ -975,6 +1521,125 @@ function distanceMeters(a, b) {
   const haversine =
     sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng;
   return earthRadius * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+function pointInPolygon(point, vertices) {
+  let inside = false;
+  for (let index = 0, previous = vertices.length - 1; index < vertices.length; previous = index++) {
+    const currentVertex = vertices[index];
+    const previousVertex = vertices[previous];
+    const intersects =
+      currentVertex.lat > point.lat !== previousVertex.lat > point.lat &&
+      point.lng <
+        ((previousVertex.lng - currentVertex.lng) * (point.lat - currentVertex.lat)) /
+          (previousVertex.lat - currentVertex.lat) +
+          currentVertex.lng;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function pointToSegmentDistanceMeters(point, start, end) {
+  const earthRadius = 6371008.8;
+  const referenceLat = (point.lat * Math.PI) / 180;
+  const project = (coordinate) => ({
+    x:
+      ((coordinate.lng - point.lng) * Math.PI * earthRadius * Math.cos(referenceLat)) /
+      180,
+    y: ((coordinate.lat - point.lat) * Math.PI * earthRadius) / 180,
+  });
+  const a = project(start);
+  const b = project(end);
+  const deltaX = b.x - a.x;
+  const deltaY = b.y - a.y;
+  const lengthSquared = deltaX * deltaX + deltaY * deltaY;
+  if (lengthSquared === 0) return Math.hypot(a.x, a.y);
+  const projection = Math.max(
+    0,
+    Math.min(1, -(a.x * deltaX + a.y * deltaY) / lengthSquared),
+  );
+  return Math.hypot(a.x + projection * deltaX, a.y + projection * deltaY);
+}
+
+function distanceToPolygonBoundaryMeters(point, vertices) {
+  let minimumDistance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < vertices.length; index += 1) {
+    minimumDistance = Math.min(
+      minimumDistance,
+      pointToSegmentDistanceMeters(
+        point,
+        vertices[index],
+        vertices[(index + 1) % vertices.length],
+      ),
+    );
+  }
+  return minimumDistance;
+}
+
+function pointZoneState(point, shape) {
+  if (shape.type === "circle") {
+    const center = latLngLiteral(shape.overlay.getCenter());
+    const signedDistance = distanceMeters(center, point) - shape.overlay.getRadius();
+    const edgeDistance = Math.abs(signedDistance);
+    if (edgeDistance <= state.edgeThresholdMeters) {
+      return { status: "edge", distance: edgeDistance };
+    }
+    return {
+      status: signedDistance < 0 ? "inside" : "outside",
+      distance: edgeDistance,
+    };
+  }
+
+  const vertices = getPolygonCoordinates(shape.overlay);
+  const edgeDistance = distanceToPolygonBoundaryMeters(point, vertices);
+  if (edgeDistance <= state.edgeThresholdMeters) {
+    return { status: "edge", distance: edgeDistance };
+  }
+  return {
+    status: pointInPolygon(point, vertices) ? "inside" : "outside",
+    distance: edgeDistance,
+  };
+}
+
+function recalculatePointStatuses() {
+  const statusPriority = { unassigned: 0, outside: 1, edge: 2, inside: 3 };
+  state.points.forEach((point) => {
+    let best = { status: "unassigned", distance: null };
+    const position = latLngLiteral(point.marker.position);
+
+    state.shapes.forEach((shape) => {
+      const candidate = pointZoneState(position, shape);
+      if (
+        statusPriority[candidate.status] > statusPriority[best.status] ||
+        (candidate.status === best.status &&
+          (best.distance === null || candidate.distance < best.distance))
+      ) {
+        best = candidate;
+      }
+    });
+
+    point.status = best.status;
+    point.distanceToEdge = best.distance;
+    const pin = point.marker.querySelector(".custom-pin");
+    if (pin) {
+      pin.classList.remove("status-inside", "status-edge", "status-outside");
+      if (best.status !== "unassigned") pin.classList.add(`status-${best.status}`);
+    }
+  });
+}
+
+function refreshPointStatuses() {
+  recalculatePointStatuses();
+  renderPoints();
+}
+
+function pointStatusLabel(point) {
+  if (point.status === "inside") return "Dentro de zona";
+  if (point.status === "edge") {
+    return `En orilla · ${formatDistance(point.distanceToEdge ?? 0)}`;
+  }
+  if (point.status === "outside") return "Fuera de zona";
+  return "Sin zonas para evaluar";
 }
 
 function polygonAreaSquareMeters(points) {
@@ -1128,6 +1793,45 @@ function bindUi() {
     input.type = input.type === "password" ? "text" : "password";
   });
 
+  $("#dataButton").addEventListener("click", () => {
+    updateDataFormatUi();
+    populateDataListsFromMap();
+    openModal($("#dataModal"));
+  });
+  $("#closeDataModal").addEventListener("click", () => closeModal($("#dataModal")));
+  $$("[data-data-format]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.dataFormat = button.dataset.dataFormat;
+      updateDataFormatUi();
+      populateDataListsFromMap();
+    });
+  });
+  $("#refreshDataListsButton").addEventListener("click", () => {
+    populateDataListsFromMap();
+    showToast("Listas actualizadas desde el mapa", "refresh-cw");
+  });
+  $("#loadDataListsButton").addEventListener("click", loadDataLists);
+  $("#jsonDropzone").addEventListener("click", () => $("#configFileInput").click());
+  $("#configFileInput").addEventListener("change", (event) => {
+    handleConfigurationFile(event.target.files?.[0]);
+    event.target.value = "";
+  });
+  ["dragenter", "dragover"].forEach((eventName) => {
+    $("#jsonDropzone").addEventListener(eventName, (event) => {
+      event.preventDefault();
+      $("#jsonDropzone").classList.add("is-dragging");
+    });
+  });
+  ["dragleave", "drop"].forEach((eventName) => {
+    $("#jsonDropzone").addEventListener(eventName, (event) => {
+      event.preventDefault();
+      $("#jsonDropzone").classList.remove("is-dragging");
+    });
+  });
+  $("#jsonDropzone").addEventListener("drop", (event) => {
+    handleConfigurationFile(event.dataTransfer?.files?.[0]);
+  });
+
   $("#helpButton").addEventListener("click", () => openModal($("#helpModal")));
   $("#closeHelpModal").addEventListener("click", () => closeModal($("#helpModal")));
   $("#helpDoneButton").addEventListener("click", () => closeModal($("#helpModal")));
@@ -1198,6 +1902,17 @@ function bindUi() {
   $("#clearAllButton").addEventListener("click", clearAll);
   $("#fitButton").addEventListener("click", fitAll);
   $("#locateButton").addEventListener("click", locateUser);
+  $("#downloadConfigButton").addEventListener("click", downloadMapConfiguration);
+  $("#edgeThresholdInput").addEventListener("input", (event) => {
+    const value = Number(event.target.value);
+    if (!Number.isFinite(value) || value <= 0) return;
+    state.edgeThresholdMeters = Math.min(10000, Math.max(1, value));
+    refreshPointStatuses();
+    if (state.openPointId) openPointPopup(state.openPointId);
+  });
+  $("#edgeThresholdInput").addEventListener("change", (event) => {
+    event.target.value = state.edgeThresholdMeters;
+  });
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -1236,5 +1951,14 @@ export {
   circleCoordinates,
   coordinatesToWktPolygon,
   distanceMeters,
+  distanceToPolygonBoundaryMeters,
+  normalizeConfiguration,
+  parsePointsGeoJson,
+  parsePointsWkt,
+  parseZonesGeoJson,
+  parseZonesWkt,
+  pointInPolygon,
+  pointZoneState,
   polygonAreaSquareMeters,
+  startInlinePointRename,
 };
