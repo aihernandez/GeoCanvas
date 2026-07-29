@@ -39,6 +39,9 @@ El sitio publicado es privado y requiere acceso autorizado.
 - Visualización del número de vértices y área aproximada de un polígono.
 - Visualización del radio de un círculo.
 - Exportación y copia de la zona seleccionada como WKT o GeoJSON.
+- **Edición por WKT**: con la zona seleccionada y el formato en WKT, se puede
+  editar el texto de coordenadas del polígono (o círculo) y pulsar **Aplicar
+  cambios** para actualizar la geometría en el mapa.
 
 ### Puntos o dispositivos
 
@@ -61,8 +64,11 @@ El sitio publicado es privado y requiere acceso autorizado.
   - botón para copiar las coordenadas;
   - botón para eliminar el punto;
   - edición del nombre con doble clic, `Enter` o `F2`;
+  - **edición de las coordenadas** con doble clic sobre ellas (formato `lat, lng`);
   - distancia a la orilla más cercana cuando el punto está en estado amarillo;
   - indicación de si el punto está del lado interior o exterior de esa orilla.
+- El botón de **editar** de cada punto (en la lista) permite cambiar el nombre y
+  las coordenadas en el mismo diálogo.
 - Exportación conjunta como lista de coordenadas, WKT `MULTIPOINT` o GeoJSON.
 
 ### Importación y exportación
@@ -75,6 +81,9 @@ El sitio publicado es privado y requiere acceso autorizado.
   - selector de archivo;
   - arrastrar y soltar el archivo sobre la aplicación.
 - Descarga de toda la configuración desde la barra lateral.
+- Botón **Visualizar** junto a *Descargar configuración*: muestra en un diálogo el
+  JSON exacto que se descargará y permite copiarlo, sin necesidad de bajar el
+  archivo.
 - Restauración de zonas, puntos, nombres y distancia de proximidad.
 - Encuadre automático de todos los polígonos y círculos después de cargar un
   archivo. Si el archivo no contiene zonas, se encuadran los puntos.

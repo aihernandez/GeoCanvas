@@ -707,6 +707,45 @@ function updateShapeExport() {
   }
 }
 
+function applyShapeEdit() {
+  const shape = state.shapes.find((item) => item.id === state.selectedShapeId);
+  if (!shape) {
+    showToast("Selecciona una geometría primero", "alert-triangle");
+    return;
+  }
+  if (state.shapeFormat !== "wkt") {
+    showToast("Cambiá al formato WKT para aplicar", "alert-triangle");
+    return;
+  }
+  let parsed;
+  try {
+    [parsed] = parseZonesWkt($("#shapeOutput").value);
+  } catch (error) {
+    showToast(error.message || "WKT inválido", "alert-triangle");
+    return;
+  }
+  if (!parsed) {
+    showToast("WKT vacío o inválido", "alert-triangle");
+    return;
+  }
+  if (parsed.type !== shape.type) {
+    showToast(`El WKT es un ${parsed.type}, no un ${shape.type}`, "alert-triangle");
+    return;
+  }
+  hideResizeBox();
+  if (shape.type === "polygon") {
+    shape.overlay.setPath(parsed.coordinates);
+  } else {
+    shape.overlay.setCenter(parsed.center);
+    shape.overlay.setRadius(parsed.radiusMeters);
+  }
+  updateShapeExport();
+  renderShapesList();
+  refreshPointStatuses();
+  if (shape.type === "polygon" && state.selectedShapeId === shape.id) showResizeBox(shape);
+  showToast("Geometría actualizada", "check");
+}
+
 function createPinElement(index) {
   const pin = document.createElement("div");
   pin.className = "custom-pin";
@@ -929,6 +968,56 @@ function focusPoint(id) {
   if (state.map.getZoom() < 15) state.map.setZoom(15);
 }
 
+function parseLatLngInput(text) {
+  const match = String(text).trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+
+function startInlinePointCoordinateEdit(point, coordinateNode) {
+  if (!coordinateNode.isConnected || coordinateNode.parentElement?.querySelector("input")) return;
+  const input = document.createElement("input");
+  input.className = "point-popup-coordinate-input";
+  input.type = "text";
+  input.value = coordinateNode.textContent;
+  input.setAttribute("aria-label", "Latitud, longitud");
+  coordinateNode.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+  const finish = (save) => {
+    if (finished) return;
+    finished = true;
+    if (save) {
+      const parsed = parseLatLngInput(input.value);
+      if (parsed) {
+        point.marker.position = parsed;
+        renderAll();
+        if (state.openPointId === point.id) openPointPopup(point.id);
+        showToast("Coordenadas actualizadas", "check");
+        return;
+      }
+      showToast("Coordenadas inválidas (usa: lat, lng)", "alert-triangle");
+    }
+    input.replaceWith(coordinateNode);
+  };
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      finish(true);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      finish(false);
+    }
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+
 function openPointPopup(id) {
   const point = state.points.find((item) => item.id === id);
   if (!point || !state.map || !state.InfoWindow) return;
@@ -965,6 +1054,18 @@ function openPointPopup(id) {
   const coordinateValue = document.createElement("code");
   coordinateValue.className = "point-popup-coordinate";
   coordinateValue.textContent = coordinates;
+  coordinateValue.tabIndex = 0;
+  coordinateValue.setAttribute("role", "button");
+  coordinateValue.title = "Doble clic para editar las coordenadas";
+  coordinateValue.addEventListener("dblclick", () =>
+    startInlinePointCoordinateEdit(point, coordinateValue),
+  );
+  coordinateValue.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === "F2") {
+      event.preventDefault();
+      startInlinePointCoordinateEdit(point, coordinateValue);
+    }
+  });
 
   const edgeDistance =
     point.status === "edge" && Number.isFinite(point.distanceToEdge)
@@ -1090,8 +1191,17 @@ function openRenameModal(kind, id) {
   $("#renameModalDescription").textContent =
     kind === "shape"
       ? "El nombre se actualizará en el inspector y en la exportación GeoJSON."
-      : "El nombre se actualizará en el marcador, la lista y las exportaciones.";
+      : "Actualiza el nombre y/o las coordenadas (latitud, longitud) del punto.";
   $("#renameInput").value = entity.name;
+  const coordinatesField = $("#renameCoordinatesField");
+  if (kind === "point") {
+    const position = latLngLiteral(entity.marker.position);
+    $("#renameCoordinatesInput").value =
+      `${formatCoordinate(position.lat)}, ${formatCoordinate(position.lng)}`;
+    coordinatesField.hidden = false;
+  } else {
+    coordinatesField.hidden = true;
+  }
   $("#renameError").textContent = "";
   openModal($("#renameModal"));
   requestAnimationFrame(() => {
@@ -1113,8 +1223,18 @@ function saveRename() {
     return;
   }
 
+  const parsedCoordinates =
+    state.renameTarget.kind === "point"
+      ? parseLatLngInput($("#renameCoordinatesInput").value)
+      : null;
+  if (state.renameTarget.kind === "point" && !parsedCoordinates) {
+    $("#renameError").textContent = "Coordenadas inválidas (usa: lat, lng).";
+    return;
+  }
+
   entity.name = name;
   if (state.renameTarget.kind === "point") {
+    entity.marker.position = parsedCoordinates;
     entity.autoNamed = false;
     entity.marker.title = name;
   }
@@ -1626,6 +1746,12 @@ function downloadMapConfiguration() {
   link.remove();
   URL.revokeObjectURL(url);
   showToast("Configuración descargada", "download");
+}
+
+function showConfigPreview() {
+  $("#configPreviewOutput").value = JSON.stringify(buildMapConfiguration(), null, 2);
+  openModal($("#configPreviewModal"));
+  requestAnimationFrame(refreshIcons);
 }
 
 function normalizeConfiguration(config) {
@@ -2203,6 +2329,7 @@ function bindUi() {
   $("#copyShapeButton").addEventListener("click", () =>
     copyText($("#shapeOutput").value, `${state.shapeFormat.toUpperCase()} copiado`),
   );
+  $("#applyShapeButton").addEventListener("click", applyShapeEdit);
   $("#copyAllPointsButton").addEventListener("click", () =>
     copyText(pointsAsCoordinates(), "Lista de puntos copiada"),
   );
@@ -2213,6 +2340,11 @@ function bindUi() {
   $("#fitButton").addEventListener("click", fitAll);
   $("#locateButton").addEventListener("click", locateUser);
   $("#downloadConfigButton").addEventListener("click", downloadMapConfiguration);
+  $("#visualizeConfigButton").addEventListener("click", showConfigPreview);
+  $("#closeConfigPreviewModal").addEventListener("click", () => closeModal($("#configPreviewModal")));
+  $("#copyConfigPreviewButton").addEventListener("click", () =>
+    copyText($("#configPreviewOutput").value, "Configuración copiada"),
+  );
   $("#exportTrajectory").addEventListener("change", (event) => {
     $("#trajectoryOptions").hidden = !event.target.checked;
   });

@@ -189,7 +189,6 @@
                 <div class="code-field">
                   <textarea
                     id="shapeOutput"
-                    readonly
                     spellcheck="false"
                     aria-label="Coordenadas de la geometría seleccionada"
                     placeholder="La geometría seleccionada aparecerá aquí…"
@@ -199,6 +198,10 @@
                     Copiar
                   </button>
                 </div>
+                <button class="small-button" id="applyShapeButton" type="button">
+                  <i data-lucide="check"></i>
+                  Aplicar cambios (WKT)
+                </button>
 
                 <div class="metadata-grid">
                   <div>
@@ -321,10 +324,16 @@
                 <input id="trajectoryAccuracyInput" type="number" min="0" step="1" value="10" />
               </label>
             </div>
-            <button class="download-config-button" id="downloadConfigButton" type="button">
-              <i data-lucide="download"></i>
-              <span>Descargar configuración</span>
-            </button>
+            <div class="config-actions">
+              <button class="button button-ghost" id="visualizeConfigButton" type="button">
+                <i data-lucide="eye"></i>
+                Visualizar
+              </button>
+              <button class="download-config-button" id="downloadConfigButton" type="button">
+                <i data-lucide="download"></i>
+                <span>Descargar configuración</span>
+              </button>
+            </div>
           </footer>
         </aside>
       </main>
@@ -514,12 +523,43 @@
             placeholder="Nombre del elemento"
           />
         </div>
+        <div id="renameCoordinatesField" hidden>
+          <label class="field-label" for="renameCoordinatesInput">Latitud, longitud</label>
+          <div class="input-with-icon">
+            <i data-lucide="map-pin"></i>
+            <input
+              id="renameCoordinatesInput"
+              type="text"
+              autocomplete="off"
+              placeholder="19.432608, -99.133209"
+            />
+          </div>
+        </div>
         <p class="form-error" id="renameError" role="alert"></p>
         <div class="modal-actions">
           <button class="button button-ghost" id="cancelRenameButton" type="button">Cancelar</button>
           <button class="button button-primary" id="saveRenameButton" type="button">
             <i data-lucide="check"></i>
             Guardar nombre
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="configPreviewModal" hidden>
+      <section class="modal config-preview-modal" role="dialog" aria-modal="true" aria-labelledby="configPreviewTitle">
+        <button class="modal-close" id="closeConfigPreviewModal" type="button" aria-label="Cerrar">
+          <i data-lucide="x"></i>
+        </button>
+        <span class="modal-icon"><i data-lucide="eye"></i></span>
+        <span class="eyebrow">Configuración</span>
+        <h2 id="configPreviewTitle">JSON a descargar</h2>
+        <p>Este es el contenido exacto que genera «Descargar configuración».</p>
+        <div class="code-field">
+          <textarea id="configPreviewOutput" readonly spellcheck="false" aria-label="JSON de la configuración"></textarea>
+          <button class="copy-button" id="copyConfigPreviewButton" type="button">
+            <i data-lucide="copy"></i>
+            Copiar
           </button>
         </div>
       </section>

@@ -1201,6 +1201,21 @@ kbd {
   transform: translateY(50%);
 }
 
+.config-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.config-actions .download-config-button {
+  flex: 1;
+}
+
+.config-preview-modal textarea {
+  width: 100%;
+  min-height: 320px;
+  font: 500 11px "DM Mono", monospace;
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 100;
