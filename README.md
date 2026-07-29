@@ -1,43 +1,118 @@
 # GeoCanvas
 
-Editor web para dibujar polígonos, círculos y puntos sobre Google Maps. Permite:
+GeoCanvas es una aplicación web para crear, editar, inspeccionar e intercambiar
+zonas geográficas y puntos sobre Google Maps. Está pensada para preparar y
+validar configuraciones de geocercas: permite dibujar polígonos o círculos,
+ubicar dispositivos y comprobar visualmente si cada punto está dentro, cerca de
+la orilla o fuera de una zona.
 
-- crear, mover y editar polígonos y círculos;
-- agregar, arrastrar, centrar, renombrar y eliminar múltiples puntos;
-- abrir cada punto para consultar y copiar su latitud y longitud;
-- actualizar el nombre de polígonos, círculos y puntos;
-- cargar listas de zonas y puntos en WKT extendido o GeoJSON;
-- guardar y restaurar toda la configuración mediante un archivo JSON;
-- clasificar puntos como dentro, cerca de la orilla o fuera de las zonas;
-- exportar geometrías como WKT o GeoJSON;
-- copiar una lista simple, WKT o GeoJSON de todos los puntos;
-- ajustar el mapa a todos los objetos o centrarlo en la ubicación del usuario.
+La aplicación se ejecuta completamente en el navegador. No requiere backend ni
+base de datos para editar el mapa.
 
-## Uso local
+## Aplicación publicada
 
-```powershell
-npm install
-npm run dev
+[Abrir GeoCanvas](https://mapa-geometrias-wkt.ivn1021.chatgpt.site)
+
+El sitio publicado es privado y requiere acceso autorizado.
+
+## Funcionalidades
+
+### Polígonos y círculos
+
+- Dibujo manual de polígonos mediante clics sobre el mapa.
+- Finalización del polígono con doble clic o `Enter`.
+- Creación de círculos indicando visualmente su centro y radio.
+- Selección, edición y arrastre de las zonas.
+- Edición de vértices de los polígonos.
+- Modificación del centro y radio de los círculos.
+- Nombres editables para polígonos y círculos.
+- Centrado individual de una zona en el mapa.
+- Eliminación individual o limpieza completa del mapa.
+- Visualización del número de vértices y área aproximada de un polígono.
+- Visualización del radio de un círculo.
+- Exportación y copia de la zona seleccionada como WKT o GeoJSON.
+
+### Puntos o dispositivos
+
+- Creación de uno o varios puntos, incluso dentro de un polígono o círculo.
+- Marcadores arrastrables.
+- Lista numerada de todos los puntos.
+- Centrado, renombrado, copia de coordenadas y eliminación individual.
+- Popup al hacer clic sobre un marcador con:
+  - nombre del punto;
+  - latitud y longitud;
+  - botón para copiar las coordenadas;
+  - edición del nombre con doble clic, `Enter` o `F2`;
+  - distancia a la orilla más cercana cuando el punto está en estado amarillo;
+  - indicación de si el punto está del lado interior o exterior de esa orilla.
+- Exportación conjunta como lista de coordenadas, WKT `MULTIPOINT` o GeoJSON.
+
+### Importación y exportación
+
+- Textarea independiente para zonas y puntos.
+- Formato seleccionable entre WKT y GeoJSON; WKT es el predeterminado.
+- Nombres opcionales asociados a cada geometría.
+- Posibilidad de reemplazar los elementos actuales o agregar los importados.
+- Lectura de una configuración JSON completa mediante:
+  - selector de archivo;
+  - arrastrar y soltar el archivo sobre la aplicación.
+- Descarga de toda la configuración desde la barra lateral.
+- Restauración de zonas, puntos, nombres y distancia de proximidad.
+- Encuadre automático de todos los polígonos y círculos después de cargar un
+  archivo. Si el archivo no contiene zonas, se encuadran los puntos.
+- La API key de Google Maps nunca se incluye en la exportación.
+
+### Navegación
+
+- Encuadre manual de todos los objetos del mapa.
+- Centrado mediante la ubicación actual del navegador.
+- Ajuste automático de la vista al importar datos.
+- Diseño adaptable para escritorio y pantallas móviles.
+
+## Estados de los puntos
+
+La distancia de proximidad se configura en la barra lateral. El valor
+predeterminado es **20 metros** y la interfaz acepta valores de **1 a 10 000
+metros**.
+
+- **Azul — Dentro:** el punto está dentro de al menos una zona y a una distancia
+  del perímetro mayor que el umbral.
+- **Amarillo — En orilla:** la distancia mínima al perímetro es menor o igual al
+  umbral configurado. Se aplica tanto desde el interior como desde el exterior.
+- **Rojo — Fuera:** el punto está fuera de todas las zonas y no está dentro del
+  umbral de ninguna orilla.
+- **Sin estado:** todavía no existen zonas contra las cuales evaluar el punto.
+
+Si hubiera zonas superpuestas, la prioridad es:
+
+```text
+Dentro > En orilla > Fuera
 ```
 
-Abre la URL indicada por Vite y selecciona **Configurar API**. Necesitas una
-clave de Google Cloud con **Maps JavaScript API** habilitada. Restringe la clave
-por referente HTTP a los dominios donde utilizarás la herramienta.
+Para círculos, la distancia se obtiene comparando la distancia al centro contra
+el radio. Para polígonos, se calcula la distancia mínima a cualquiera de sus
+segmentos.
 
-`npm run build` genera además el artefacto de servidor requerido por el hosting
-en `dist/server/index.js`; los archivos estáticos quedan incluidos en ese
-artefacto para que la página pueda servirse como una aplicación autocontenida.
+## Formatos de datos
 
-## Listas WKT con nombres
+Las coordenadas WKT y GeoJSON siguen el orden:
 
-Las listas WKT se descargan como arreglos JSON. La geometría conserva su formato
-WKT y el nombre es opcional:
+```text
+longitud latitud
+```
+
+Las coordenadas mostradas y exportadas se redondean a seis decimales.
+
+### Zonas WKT con nombre
+
+La lista de zonas se representa como un objeto JSON o como un arreglo de objetos.
+El nombre es opcional y la geometría se conserva como texto WKT en `zona`:
 
 ```json
 [
   {
     "name": "Zona Norte",
-    "zona": "POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))"
+    "zona": "POLYGON ((-99.170379 19.519713, -99.244537 19.478288, -99.195442 19.464369, -99.154243 19.497383, -99.170379 19.519713))"
   },
   {
     "name": "Cobertura 01",
@@ -46,31 +121,229 @@ WKT y el nombre es opcional:
 ]
 ```
 
+### Puntos WKT con nombre
+
+Los puntos utilizan la propiedad `punto`:
+
 ```json
 [
   {
     "name": "Equipo 01",
     "punto": "POINT (-99.133209 19.432608)"
+  },
+  {
+    "name": "Equipo 02",
+    "punto": "POINT (-99.152100 19.447800)"
   }
 ]
 ```
 
-También se acepta un solo objeto JSON, WKT puro sin nombre y el formato anterior
-`@name="..."; WKT`.
+El importador WKT acepta:
 
-`CIRCLE (longitud latitud, radio_metros)` es una extensión propia porque WKT no
-define círculos con centro y radio. En GeoJSON, los nombres se guardan en
-`properties.name`; los círculos incluyen además `properties.center` y
-`properties.radiusMeters`.
+- un arreglo JSON de objetos;
+- un único objeto JSON;
+- las claves simples `name`, `zona` y `punto` sin comillas;
+- una geometría WKT pura sin nombre;
+- varias geometrías WKT, una por línea;
+- el formato anterior `@name="Nombre"; WKT`.
 
-El archivo completo usa el esquema `geocanvas-map-config` versión 2 y reutiliza
-los campos `zona` y `punto`. Contiene además la vista del mapa y la distancia de
-proximidad. La carga sigue siendo compatible con archivos de versión 1 y la API
-key nunca se incluye. Al restaurarlo, el mapa encuadra automáticamente todos los
-polígonos y círculos; si no hay zonas, encuadra los puntos.
+Ejemplo de WKT puro válido:
 
-## Nota sobre círculos
+```text
+POLYGON ((-99.170379 19.519713, -99.244537 19.478288, -99.195442 19.464369, -99.154243 19.497383, -99.170379 19.519713))
+```
 
-WKT y GeoJSON no definen una geometría circular estándar. GeoCanvas exporta
-cada círculo como un polígono de 72 segmentos y agrega en las propiedades
-GeoJSON el centro y el radio original en metros.
+`CIRCLE (longitud latitud, radio_metros)` es una extensión propia de GeoCanvas,
+ya que WKT no define una geometría circular mediante centro y radio.
+
+### GeoJSON
+
+Se aceptan:
+
+- un `Feature`;
+- un `FeatureCollection`;
+- un arreglo de objetos `Feature`.
+
+Los nombres se leen desde `properties.name`.
+
+Los polígonos utilizan una geometría GeoJSON `Polygon`. Los círculos se
+intercambian como un `Polygon` aproximado y agregan estas propiedades:
+
+```json
+{
+  "name": "Cobertura 01",
+  "shape": "Circle",
+  "center": [-99.133209, 19.432608],
+  "radiusMeters": 250
+}
+```
+
+El perímetro exportado de un círculo contiene 72 segmentos. Las propiedades
+`center` y `radiusMeters` permiten reconstruir el círculo original al volverlo
+a cargar.
+
+### Exportación de todos los puntos
+
+La pestaña de puntos ofrece tres salidas:
+
+- **Lista:** una coordenada `latitud, longitud` por línea.
+- **WKT:** una geometría `MULTIPOINT`.
+- **GeoJSON:** un `FeatureCollection` con un `Point` por dispositivo y el nombre
+  en `properties.name`.
+
+## Archivo de configuración completo
+
+El botón **Descargar configuración** genera un archivo JSON con el esquema
+`geocanvas-map-config`, actualmente en la versión 2:
+
+```json
+{
+  "schema": "geocanvas-map-config",
+  "version": 2,
+  "exportedAt": "2026-07-29T00:00:00.000Z",
+  "settings": {
+    "edgeThresholdMeters": 20
+  },
+  "view": {
+    "center": [-99.133209, 19.432608],
+    "zoom": 12
+  },
+  "zones": [
+    {
+      "name": "Zona Norte",
+      "zona": "POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))"
+    }
+  ],
+  "points": [
+    {
+      "name": "Equipo 01",
+      "punto": "POINT (-99.133209 19.432608)"
+    }
+  ]
+}
+```
+
+La carga sigue siendo compatible con archivos `geocanvas-map-config` versión 1.
+Al restaurar un archivo completo se reemplaza el contenido actual del mapa.
+
+## Tecnologías
+
+| Tecnología | Uso |
+| --- | --- |
+| HTML5 | Estructura semántica de la aplicación y modales |
+| CSS3 | Diseño responsive, estados visuales y componentes |
+| JavaScript ES Modules | Estado, geometría, importación/exportación e interacción |
+| Google Maps JavaScript API | Mapa, polígonos, círculos, límites e InfoWindow |
+| Advanced Markers | Marcadores arrastrables y clicables |
+| Vite 7 | Servidor de desarrollo y compilación |
+| Node.js | Script de preparación del artefacto de publicación |
+| Lucide 0.468.0 | Iconografía cargada desde CDN |
+| Google Fonts | Tipografías Manrope y DM Mono |
+| OpenAI Sites | Alojamiento de la aplicación compilada |
+
+No se utiliza un framework frontend, una base de datos, un backend ni una
+librería geoespacial externa.
+
+## Arquitectura
+
+La aplicación mantiene en memoria dos colecciones principales:
+
+- `shapes`: polígonos y círculos con su nombre y overlay de Google Maps;
+- `points`: marcadores con nombre, posición y estado respecto a las zonas.
+
+Cada edición de una zona, movimiento de un punto o cambio del umbral vuelve a
+calcular los estados. La serialización WKT, GeoJSON y JSON se realiza directamente
+en el navegador.
+
+El build de Vite genera los archivos estáticos. Posteriormente,
+`scripts/prepare-sites.mjs` los incorpora a `dist/server/index.js`, que funciona
+como el punto de entrada del hosting y agrega encabezados básicos de seguridad y
+reglas de caché.
+
+## Requisitos
+
+- Node.js compatible con Vite 7.
+- npm.
+- Una API key de Google Cloud.
+- **Maps JavaScript API** habilitada en el proyecto de Google Cloud.
+- Un navegador moderno con JavaScript habilitado.
+
+La geolocalización es opcional y requiere permiso del navegador.
+
+## Ejecución local
+
+```powershell
+npm install
+npm run dev
+```
+
+Abre la URL indicada por Vite y selecciona **Configurar API**.
+
+### Scripts disponibles
+
+```powershell
+# Servidor de desarrollo
+npm run dev
+
+# Build de producción y artefacto para Sites
+npm run build
+
+# Vista previa del build de Vite
+npm run preview
+```
+
+La salida de producción se genera en `dist/`.
+
+## Configuración de Google Maps
+
+1. Crea o selecciona un proyecto en Google Cloud.
+2. Habilita **Maps JavaScript API**.
+3. Crea una API key.
+4. Restringe la clave por referente HTTP a los dominios permitidos.
+5. Abre **Configurar API** en GeoCanvas e ingresa la clave.
+6. Activa **Recordar en este navegador** únicamente en un equipo confiable si
+   deseas conservarla entre sesiones.
+
+La API se carga con el canal `weekly` y las librerías necesarias se solicitan
+mediante `google.maps.importLibrary()`.
+
+## Privacidad y seguridad
+
+- La aplicación no envía las geometrías a un backend propio.
+- Los datos del mapa permanecen en la memoria de la pestaña hasta descargarlos.
+- La API key solo se guarda si el usuario activa la opción para recordarla.
+- Cuando se recuerda, la clave se almacena en `localStorage`.
+- La API key no se agrega a WKT, GeoJSON ni al archivo de configuración.
+- La clave se usa desde el navegador, por lo que debe protegerse con
+  restricciones de referente HTTP y restricciones de API en Google Cloud.
+- La ubicación del usuario solo se solicita al utilizar la acción
+  **Mi ubicación** y no se incluye automáticamente en las exportaciones.
+
+## Estructura del proyecto
+
+```text
+maps/
+├── .openai/
+│   └── hosting.json          # Identificador del proyecto de Sites
+├── scripts/
+│   └── prepare-sites.mjs     # Empaquetado del build para el hosting
+├── app.js                    # Estado, mapa, geometría e importación/exportación
+├── index.html                # Interfaz y modales
+├── styles.css                # Diseño visual y responsive
+├── package.json              # Scripts y dependencia de Vite
+├── package-lock.json         # Versiones resueltas de npm
+└── README.md                 # Documentación del proyecto
+```
+
+## Consideraciones y límites
+
+- Solo se importan polígonos simples, círculos y puntos.
+- No se admiten `MultiPolygon`, huecos interiores, líneas ni rutas.
+- El área de los polígonos y la distancia a sus segmentos son aproximaciones
+  locales adecuadas para la inspección visual, no cálculos catastrales.
+- WKT y GeoJSON no poseen un círculo estándar con centro y radio; por eso
+  GeoCanvas utiliza la extensión `CIRCLE` y propiedades GeoJSON adicionales.
+- El WKT individual de un círculo se exporta como un polígono aproximado de 72
+  segmentos.
+- El trabajo no se guarda automáticamente: descarga la configuración para
+  conservarla y restaurarla después.
