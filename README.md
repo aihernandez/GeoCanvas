@@ -15,6 +15,13 @@ base de datos para editar el mapa.
 
 El sitio publicado es privado y requiere acceso autorizado.
 
+## Documentación técnica
+
+- [Arquitectura y flujo de datos](docs/ARCHITECTURE.md)
+- [Formato de configuración y migraciones](docs/CONFIGURATION.md)
+- [Pruebas, cobertura y CI](docs/TESTING.md)
+- [Soporte de navegadores y dependencias](docs/DEPENDENCY_POLICY.md)
+
 ## Funcionalidades
 
 ### Polígonos y círculos
@@ -258,6 +265,10 @@ campos desconocidos o valores fuera de rango se rechazan con un mensaje
 descriptivo. Al restaurar un archivo completo se reemplaza el contenido actual
 del mapa.
 
+La referencia completa del contrato, sus restricciones y el procedimiento para
+crear una versión futura está en
+[`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
+
 ### Trayectoria (opcional)
 
 Por defecto la exportación es **plana**: los puntos van en `points` sin orden ni
@@ -325,16 +336,47 @@ Cada edición de una zona, movimiento de un punto o cambio del umbral vuelve a
 calcular los estados. La serialización WKT, GeoJSON y JSON se realiza directamente
 en el navegador.
 
-`app.js` funciona como orquestador del mapa. Las responsabilidades reutilizables
-se encuentran en módulos independientes:
+`app.js` funciona como orquestador del mapa y delega las responsabilidades
+reutilizables a módulos independientes.
 
-- `src/geometry.js`: cálculos geográficos y clasificación pura;
-- `src/formats.js`: lectura y escritura WKT/GeoJSON;
-- `src/configuration.js`: validación y migraciones de configuración;
-- `src/ui.js`: utilidades de interfaz, modales, copia y notificaciones;
-- `src/keyed-list.js`: reconciliación incremental de listas;
-- `src/point-status-client.js`: selección entre cálculo síncrono y Worker;
-- `src/point-status.worker.js`: clasificación en segundo plano.
+### Archivos JavaScript creados en la modernización
+
+Estos son los archivos nuevos que ejecuta la aplicación:
+
+| Archivo                      | Para qué sirve                                                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `src/constants.js`           | Centraliza el nombre y la versión actual del esquema de configuración.                                                              |
+| `src/geometry.js`            | Contiene distancias, áreas, punto-en-polígono, proximidad al borde y clasificación de puntos. No depende del DOM ni de Google Maps. |
+| `src/formats.js`             | Convierte zonas y puntos entre objetos, WKT y GeoJSON; también valida las geometrías importadas.                                    |
+| `src/configuration.js`       | Migra configuraciones antiguas, valida JSON Schema con Ajv y produce descriptores listos para el mapa. Se carga de forma diferida.  |
+| `src/ui.js`                  | Agrupa selectores DOM, modales, notificaciones, iconos y copia al portapapeles.                                                     |
+| `src/keyed-list.js`          | Actualiza listas por identificador, reutilizando nodos existentes en vez de reconstruir todo el HTML.                               |
+| `src/point-status-client.js` | Decide si la clasificación se ejecuta de forma síncrona o en Worker, controla revisiones y aplica el fallback.                      |
+| `src/point-status.worker.js` | Recibe puntos y zonas en segundo plano, ejecuta la clasificación compartida y devuelve los resultados.                              |
+
+También se crearon estos archivos JavaScript para calidad y automatización:
+
+| Archivo                             | Para qué sirve                                                                         |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `eslint.config.js`                  | Configuración flat de ESLint para navegador, Node.js, Worker y pruebas.                |
+| `vitest.config.js`                  | Configura las pruebas unitarias, archivos incluidos, cobertura y umbrales mínimos.     |
+| `playwright.config.js`              | Configura Chromium, el servidor Vite, reintentos, trazas y capturas E2E.               |
+| `tests/geometry.test.js`            | Prueba cálculos geométricos y estados de proximidad.                                   |
+| `tests/formats.test.js`             | Prueba importación y exportación WKT/GeoJSON.                                          |
+| `tests/configuration.test.js`       | Prueba JSON Schema, migraciones y rechazo de configuraciones inválidas.                |
+| `tests/point-status-client.test.js` | Prueba el fallback síncrono y la activación diferida del Worker.                       |
+| `e2e/app.spec.js`                   | Prueba en navegador el arranque y los flujos de API, datos, ayuda y vista previa JSON. |
+
+Archivos JavaScript que ya existían y fueron actualizados:
+
+| Archivo                     | Cambio                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `app.js`                    | Pasó de concentrar toda la lógica a coordinar el mapa y consumir los módulos nuevos. |
+| `scripts/prepare-sites.mjs` | Se reformateó y continúa generando el artefacto compatible con OpenAI Sites.         |
+
+El flujo entre módulos, el ciclo de actualización y los límites de cada
+responsabilidad se documentan en
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ### Estrategia de rendimiento
 
@@ -410,21 +452,31 @@ npm run test:coverage
 # Pruebas E2E en Chromium
 npm run test:e2e
 
-# Validación local completa
+# Validación rápida: lint, formato, unitarias y build
 npm run check
+
+# Validación completa, incluida cobertura y navegador
+npm run check
+npm run test:coverage
+npm run test:e2e
 ```
 
 La salida de producción se genera en `dist/`.
 
 ## Calidad e integración continua
 
-Vitest cubre las reglas geométricas, WKT/GeoJSON, JSON Schema y las migraciones.
-Playwright comprueba que la aplicación complete su arranque y que se puedan abrir
-los flujos de API, datos y ayuda. El workflow `.github/workflows/ci.yml` ejecuta
-estas verificaciones en cada pull request y en cada push a `main`.
+Vitest cubre las reglas geométricas, WKT/GeoJSON, JSON Schema, migraciones y la
+selección síncrona/Worker. Playwright comprueba que la aplicación complete su
+arranque, que se puedan abrir los flujos de API, datos y ayuda, y que la vista
+previa produzca una configuración válida.
 
-Dependabot revisa semanalmente las dependencias npm y mensualmente las acciones
-de GitHub. Los umbrales de cobertura se encuentran en `vitest.config.js`.
+El workflow `.github/workflows/ci.yml` ejecuta estas verificaciones en cada pull
+request y push a `main` cuando el repositorio está alojado o sincronizado con
+GitHub. En el remoto interno de OpenAI Sites esos archivos quedan versionados,
+pero no se ejecutan por sí solos. La misma condición aplica a Dependabot.
+
+Los comandos, umbrales, alcance y comprobaciones manuales de Google Maps están
+detallados en [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Configuración de Google Maps
 
@@ -457,7 +509,7 @@ mediante `google.maps.importLibrary()`.
 maps/
 ├── .github/                  # CI y actualizaciones automatizadas
 ├── .openai/hosting.json      # Identificador del proyecto de Sites
-├── docs/                     # Política de navegadores y dependencias
+├── docs/                     # Arquitectura, configuración, pruebas y soporte
 ├── e2e/                      # Pruebas Playwright
 ├── schemas/                  # JSON Schema de configuración
 ├── scripts/                  # Empaquetado para Sites
@@ -484,3 +536,11 @@ radio_metros)`, la misma extensión que usa la lista de zonas. El GeoJSON de un
   `radiusMeters` para reconstruirlo).
 - El trabajo no se guarda automáticamente: descarga la configuración para
   conservarla y restaurarla después.
+
+## Modernización aplazada
+
+Estas mejoras quedaron fuera de la fase actual de forma deliberada:
+
+- incorporar TypeScript o JSDoc con verificación estática;
+- cargar Lucide como dependencia ESM en lugar de UMD;
+- agregar un índice espacial R-tree/RBush para volúmenes mayores.

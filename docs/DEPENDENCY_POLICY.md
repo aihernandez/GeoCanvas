@@ -28,6 +28,10 @@ controlado.
 - Canal `weekly` de Google Maps: se valida con los flujos de navegador antes de
   publicar.
 
+GitHub Actions y Dependabot solo se ejecutan cuando el repositorio está alojado
+o sincronizado con GitHub. El remoto interno de OpenAI Sites conserva los
+archivos `.github`, pero no ejecuta esa automatización.
+
 ## Comandos de mantenimiento
 
 ```powershell
@@ -36,6 +40,9 @@ npm audit
 npm run check
 npm run test:e2e
 ```
+
+El alcance de cada comando y las comprobaciones manuales de Google Maps están en
+[`TESTING.md`](TESTING.md).
 
 Lucide continúa fijado en `0.468.0` y cargado mediante UMD, porque su migración a
 ESM quedó aplazada. La incorporación de TypeScript/JSDoc y de un índice espacial

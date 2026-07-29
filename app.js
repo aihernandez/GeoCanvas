@@ -10,6 +10,7 @@ import {
   polygonAreaSquareMeters,
   polygonBoundsLiteral,
   roundCoordinate,
+  transformVerticesToBounds,
 } from "./src/geometry.js";
 import {
   parsePointsGeoJson,
@@ -407,26 +408,6 @@ function polygonBounds(overlay) {
   return bounds;
 }
 
-function scalePolygonToBounds(overlay, fromBounds, toBounds) {
-  const fromSW = fromBounds.getSouthWest();
-  const fromNE = fromBounds.getNorthEast();
-  const toSW = toBounds.getSouthWest();
-  const toNE = toBounds.getNorthEast();
-  const spanLatFrom = fromNE.lat() - fromSW.lat();
-  const spanLngFrom = fromNE.lng() - fromSW.lng();
-  if (spanLatFrom === 0 || spanLngFrom === 0) return; // caja degenerada
-  const spanLatTo = toNE.lat() - toSW.lat();
-  const spanLngTo = toNE.lng() - toSW.lng();
-  const scaled = overlay
-    .getPath()
-    .getArray()
-    .map((latLng) => ({
-      lat: toSW.lat() + ((latLng.lat() - fromSW.lat()) / spanLatFrom) * spanLatTo,
-      lng: toSW.lng() + ((latLng.lng() - fromSW.lng()) / spanLngFrom) * spanLngTo,
-    }));
-  replacePolygonPath(overlay, scaled);
-}
-
 function replacePolygonPath(overlay, coordinates) {
   const path = overlay.getPath();
   while (path.getLength() > coordinates.length) {
@@ -476,6 +457,8 @@ function showResizeBox(shape) {
   // mover = misma escala con el SW desplazado).
   shape.overlay.setEditable(false);
   shape.overlay.setDraggable(false);
+  const originalVertices = getPolygonCoordinates(shape.overlay);
+  const originalBounds = polygonBoundsLiteral(originalVertices);
   const bounds = polygonBounds(shape.overlay);
   const rectangle = new google.maps.Rectangle({
     map: state.map,
@@ -490,7 +473,8 @@ function showResizeBox(shape) {
   const box = {
     rectangle,
     shapeId: shape.id,
-    previousBounds: bounds,
+    originalVertices,
+    originalBounds,
     listeners: [],
     handles: [],
   };
@@ -510,9 +494,14 @@ function showResizeBox(shape) {
     rectangle.addListener("bounds_changed", () => {
       const newBounds = rectangle.getBounds();
       if (!newBounds) return;
-      scalePolygonToBounds(shape.overlay, box.previousBounds, newBounds);
-      box.previousBounds = newBounds;
       const currentEdges = boundsEdges(newBounds);
+      const scaledVertices = transformVerticesToBounds(
+        box.originalVertices,
+        box.originalBounds,
+        currentEdges,
+      );
+      if (!scaledVertices) return;
+      replacePolygonPath(shape.overlay, scaledVertices);
       box.handles.forEach(({ key, marker }) => {
         marker.position = resizeHandlePosition(currentEdges, key);
       });

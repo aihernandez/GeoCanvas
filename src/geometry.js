@@ -134,6 +134,42 @@ export function polygonBoundsLiteral(vertices) {
   );
 }
 
+export function transformVerticesToBounds(vertices, sourceBounds, targetBounds) {
+  const boundsValues = [
+    sourceBounds.north,
+    sourceBounds.south,
+    sourceBounds.east,
+    sourceBounds.west,
+    targetBounds.north,
+    targetBounds.south,
+    targetBounds.east,
+    targetBounds.west,
+  ];
+  const sourceLatSpan = sourceBounds.north - sourceBounds.south;
+  const sourceLngSpan = sourceBounds.east - sourceBounds.west;
+  const targetLatSpan = targetBounds.north - targetBounds.south;
+  const targetLngSpan = targetBounds.east - targetBounds.west;
+
+  if (
+    !boundsValues.every(Number.isFinite) ||
+    sourceLatSpan <= 0 ||
+    sourceLngSpan <= 0 ||
+    targetLatSpan <= 0 ||
+    targetLngSpan <= 0
+  ) {
+    return null;
+  }
+
+  return vertices.map((vertex) => ({
+    lat:
+      targetBounds.south +
+      ((vertex.lat - sourceBounds.south) / sourceLatSpan) * targetLatSpan,
+    lng:
+      targetBounds.west +
+      ((vertex.lng - sourceBounds.west) / sourceLngSpan) * targetLngSpan,
+  }));
+}
+
 export function distanceToBoundsMeters(point, bounds) {
   const nearest = {
     lat: Math.max(bounds.south, Math.min(bounds.north, point.lat)),

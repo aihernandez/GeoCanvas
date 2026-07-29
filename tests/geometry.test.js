@@ -6,6 +6,7 @@ import {
   pointInPolygon,
   polygonAreaSquareMeters,
   polygonBoundsLiteral,
+  transformVerticesToBounds,
 } from "../src/geometry.js";
 
 const square = [
@@ -85,5 +86,54 @@ describe("geometry", () => {
 
   it("calcula un área positiva para polígonos", () => {
     expect(polygonAreaSquareMeters(square)).toBeGreaterThan(1_000_000);
+  });
+  it("mueve un poligono usando siempre la instantanea original", () => {
+    const sourceBounds = polygonBoundsLiteral(square);
+    const targetBounds = {
+      north: sourceBounds.north + 1,
+      south: sourceBounds.south + 1,
+      east: sourceBounds.east - 2,
+      west: sourceBounds.west - 2,
+    };
+
+    const firstMove = transformVerticesToBounds(square, sourceBounds, targetBounds);
+    const repeatedMove = transformVerticesToBounds(square, sourceBounds, targetBounds);
+
+    expect(repeatedMove).toEqual(firstMove);
+    expect(repeatedMove).toEqual(
+      square.map((vertex) => ({
+        lat: vertex.lat + 1,
+        lng: vertex.lng - 2,
+      })),
+    );
+    expect(square[0]).toEqual({ lat: 19.43, lng: -99.14 });
+  });
+
+  it("escala un poligono al nuevo bounding box", () => {
+    const sourceBounds = polygonBoundsLiteral(square);
+    const targetBounds = {
+      north: sourceBounds.south + 0.02,
+      south: sourceBounds.south,
+      east: sourceBounds.west + 0.03,
+      west: sourceBounds.west,
+    };
+
+    const transformed = transformVerticesToBounds(square, sourceBounds, targetBounds);
+
+    expect(transformed).not.toBeNull();
+    expect(transformed[0]).toEqual({ lat: 19.43, lng: -99.14 });
+    expect(transformed[1].lat).toBeCloseTo(19.43);
+    expect(transformed[1].lng).toBeCloseTo(-99.11);
+    expect(transformed[2].lat).toBeCloseTo(19.45);
+    expect(transformed[2].lng).toBeCloseTo(-99.11);
+    expect(transformed[3].lat).toBeCloseTo(19.45);
+    expect(transformed[3].lng).toBeCloseTo(-99.14);
+  });
+
+  it("ignora bounding boxes transitorios degenerados", () => {
+    const sourceBounds = polygonBoundsLiteral(square);
+    const collapsedBounds = { ...sourceBounds, east: sourceBounds.west };
+
+    expect(transformVerticesToBounds(square, sourceBounds, collapsedBounds)).toBeNull();
   });
 });
