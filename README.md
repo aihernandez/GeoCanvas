@@ -30,23 +30,43 @@ artefacto para que la página pueda servirse como una aplicación autocontenida.
 
 ## Listas WKT con nombres
 
-Los nombres son opcionales y utilizan el prefijo `@name="...";`. Cada registro
-debe ocupar una línea:
+Las listas WKT se descargan como arreglos JSON. La geometría conserva su formato
+WKT y el nombre es opcional:
 
-```text
-@name="Zona Norte"; POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))
-@name="Cobertura 01"; CIRCLE (-99.133209 19.432608, 250)
-@name="Equipo 01"; POINT (-99.133209 19.432608)
+```json
+[
+  {
+    "name": "Zona Norte",
+    "zona": "POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))"
+  },
+  {
+    "name": "Cobertura 01",
+    "zona": "CIRCLE (-99.133209 19.432608, 250)"
+  }
+]
 ```
+
+```json
+[
+  {
+    "name": "Equipo 01",
+    "punto": "POINT (-99.133209 19.432608)"
+  }
+]
+```
+
+También se acepta un solo objeto JSON, WKT puro sin nombre y el formato anterior
+`@name="..."; WKT`.
 
 `CIRCLE (longitud latitud, radio_metros)` es una extensión propia porque WKT no
 define círculos con centro y radio. En GeoJSON, los nombres se guardan en
 `properties.name`; los círculos incluyen además `properties.center` y
 `properties.radiusMeters`.
 
-El archivo completo usa el esquema `geocanvas-map-config` versión 1 y contiene
-zonas, puntos, vista del mapa y distancia de proximidad. La API key nunca se
-incluye.
+El archivo completo usa el esquema `geocanvas-map-config` versión 2 y reutiliza
+los campos `zona` y `punto`. Contiene además la vista del mapa y la distancia de
+proximidad. La carga sigue siendo compatible con archivos de versión 1 y la API
+key nunca se incluye.
 
 ## Nota sobre círculos
 

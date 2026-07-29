@@ -388,7 +388,7 @@
           <div>
             <strong>Formato de las listas</strong>
             <small id="dataFormatHint">
-              Nombre opcional: @name="Zona Norte"; POLYGON (...)
+              JSON con WKT: { "name": "Zona Norte", "zona": "POLYGON (...)" }
             </small>
           </div>
           <div class="data-format-switch" role="tablist" aria-label="Formato de las listas">
@@ -401,23 +401,23 @@
           <label class="data-list-field">
             <span>
               <strong>Polígonos y círculos</strong>
-              <small id="zonesInputHelp">Un registro WKT por línea.</small>
+              <small id="zonesInputHelp">Objeto/arreglo JSON con zona, o WKT puro.</small>
             </span>
             <textarea
               id="zonesDataInput"
               spellcheck="false"
-              placeholder='@name="Zona Norte"; POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))'
+              placeholder='[{ "name": "Zona Norte", "zona": "POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))" }]'
             ></textarea>
           </label>
           <label class="data-list-field">
             <span>
               <strong>Puntos o dispositivos</strong>
-              <small id="pointsInputHelp">Un POINT WKT por línea.</small>
+              <small id="pointsInputHelp">Objeto/arreglo JSON con punto, o POINT puro.</small>
             </span>
             <textarea
               id="pointsDataInput"
               spellcheck="false"
-              placeholder='@name="Equipo 01"; POINT (-99.133209 19.432608)'
+              placeholder='[{ "name": "Equipo 01", "punto": "POINT (-99.133209 19.432608)" }]'
             ></textarea>
           </label>
         </div>

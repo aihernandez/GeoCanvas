@@ -1660,6 +1660,27 @@ kbd {
   font: 500 9px/1.5 "DM Mono", monospace;
 }
 
+.point-popup-edge-distance {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  padding: 8px 9px;
+  border: 1px solid #ead48e;
+  border-radius: 7px;
+  color: #66521a;
+  background: #fff8d9;
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.point-popup-edge-distance svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
 .point-popup-actions {
   display: grid;
   grid-template-columns: 1fr auto;

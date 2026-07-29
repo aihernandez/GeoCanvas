@@ -609,6 +609,7 @@ function addPoint(position) {
     marker,
     status: "unassigned",
     distanceToEdge: null,
+    edgeSide: null,
     dragHandler: null,
     clickHandler: null,
   };
@@ -760,6 +761,20 @@ function openPointPopup(id) {
   coordinateValue.className = "point-popup-coordinate";
   coordinateValue.textContent = coordinates;
 
+  const edgeDistance =
+    point.status === "edge" && Number.isFinite(point.distanceToEdge)
+      ? document.createElement("div")
+      : null;
+  if (edgeDistance) {
+    edgeDistance.className = "point-popup-edge-distance";
+    edgeDistance.innerHTML = '<i data-lucide="ruler"></i>';
+    const edgeDistanceCopy = document.createElement("span");
+    edgeDistanceCopy.textContent = `${formatEdgeDistance(point.distanceToEdge)} de la orilla más cercana · ${
+      point.edgeSide === "outside" ? "lado exterior" : "lado interior"
+    }`;
+    edgeDistance.appendChild(edgeDistanceCopy);
+  }
+
   const actions = document.createElement("div");
   actions.className = "point-popup-actions";
   const copyButton = document.createElement("button");
@@ -777,7 +792,9 @@ function openPointPopup(id) {
   renameButton.innerHTML = '<i data-lucide="pencil"></i>';
   renameButton.addEventListener("click", () => openRenameModal("point", point.id));
   actions.append(copyButton, renameButton);
-  popup.append(header, label, coordinateValue, actions);
+  popup.append(header, label, coordinateValue);
+  if (edgeDistance) popup.append(edgeDistance);
+  popup.append(actions);
 
   if (!state.pointInfoWindow) {
     state.pointInfoWindow = new state.InfoWindow({ maxWidth: 300 });
@@ -935,37 +952,39 @@ function pointsAsGeoJson() {
   );
 }
 
-function namedWktRecord(name, wkt) {
-  return name ? `@name=${JSON.stringify(name)}; ${wkt}` : wkt;
+function shapeToEditableWkt(shape) {
+  if (shape.type === "circle") {
+    const center = latLngLiteral(shape.overlay.getCenter());
+    return `CIRCLE (${formatCoordinate(center.lng)} ${formatCoordinate(center.lat)}, ${Number(
+      shape.overlay.getRadius().toFixed(3),
+    )})`;
+  }
+  return shapeToWkt(shape);
 }
 
 function zonesAsWkt() {
-  return state.shapes
-    .map((shape) => {
-      if (shape.type === "circle") {
-        const center = latLngLiteral(shape.overlay.getCenter());
-        return namedWktRecord(
-          shape.name,
-          `CIRCLE (${formatCoordinate(center.lng)} ${formatCoordinate(center.lat)}, ${Number(
-            shape.overlay.getRadius().toFixed(3),
-          )})`,
-        );
-      }
-      return namedWktRecord(shape.name, shapeToWkt(shape));
-    })
-    .join("\n");
+  return JSON.stringify(
+    state.shapes.map((shape) => ({
+      ...(shape.name ? { name: shape.name } : {}),
+      zona: shapeToEditableWkt(shape),
+    })),
+    null,
+    2,
+  );
 }
 
 function pointsAsNamedWkt() {
-  return state.points
-    .map((point) => {
+  return JSON.stringify(
+    state.points.map((point) => {
       const position = latLngLiteral(point.marker.position);
-      return namedWktRecord(
-        point.name,
-        `POINT (${formatCoordinate(position.lng)} ${formatCoordinate(position.lat)})`,
-      );
-    })
-    .join("\n");
+      return {
+        ...(point.name ? { name: point.name } : {}),
+        punto: `POINT (${formatCoordinate(position.lng)} ${formatCoordinate(position.lat)})`,
+      };
+    }),
+    null,
+    2,
+  );
 }
 
 function zonesAsGeoJson() {
@@ -985,19 +1004,19 @@ function updateDataFormatUi() {
   });
   const isWkt = state.dataFormat === "wkt";
   $("#dataFormatHint").textContent = isWkt
-    ? 'Nombre opcional: @name="Zona Norte"; POLYGON (...)'
+    ? 'JSON con WKT: { "name": "Zona Norte", "zona": "POLYGON (...)" }'
     : "El nombre se lee desde properties.name de cada Feature.";
   $("#zonesInputHelp").textContent = isWkt
-    ? "POLYGON o CIRCLE por línea."
+    ? "Objeto/arreglo JSON con zona, o WKT puro."
     : "FeatureCollection con Polygon o Circle.";
   $("#pointsInputHelp").textContent = isWkt
-    ? "Un POINT por línea."
+    ? "Objeto/arreglo JSON con punto, o POINT puro."
     : "FeatureCollection con geometrías Point.";
   $("#zonesDataInput").placeholder = isWkt
-    ? '@name="Zona Norte"; POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))'
+    ? '[\n  {\n    "name": "Zona Norte",\n    "zona": "POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))"\n  }\n]'
     : '{\n  "type": "FeatureCollection",\n  "features": []\n}';
   $("#pointsDataInput").placeholder = isWkt
-    ? '@name="Equipo 01"; POINT (-99.133209 19.432608)'
+    ? '[\n  {\n    "name": "Equipo 01",\n    "punto": "POINT (-99.133209 19.432608)"\n  }\n]'
     : '{\n  "type": "FeatureCollection",\n  "features": []\n}';
 }
 
@@ -1021,6 +1040,57 @@ function parseNamedWktRecord(line, lineNumber) {
   } catch {
     throw new Error(`Nombre inválido en la línea ${lineNumber}.`);
   }
+}
+
+function parseWktJsonRecords(text, property, label) {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null;
+
+  let value;
+  try {
+    value = JSON.parse(trimmed);
+  } catch {
+    try {
+      const normalizedKeys = trimmed.replace(
+        /([{,]\s*)(name|zona|punto)\s*:/gi,
+        '$1"$2":',
+      );
+      value = JSON.parse(normalizedKeys);
+    } catch {
+      throw new Error(
+        `${label}: usa JSON válido con comillas dobles o pega directamente la geometría WKT.`,
+      );
+    }
+  }
+
+  const records = Array.isArray(value) ? value : [value];
+  return records.map((record, index) => {
+    if (!record || typeof record !== "object" || Array.isArray(record)) {
+      throw new Error(`${label}: el elemento ${index + 1} debe ser un objeto JSON.`);
+    }
+    if (typeof record[property] !== "string" || !record[property].trim()) {
+      throw new Error(`${label}: falta la propiedad "${property}" en el elemento ${index + 1}.`);
+    }
+    if (record.name != null && typeof record.name !== "string") {
+      throw new Error(`${label}: "name" debe ser texto en el elemento ${index + 1}.`);
+    }
+    return {
+      name: record.name?.trim() || null,
+      wkt: record[property].trim(),
+      lineNumber: index + 1,
+    };
+  });
+}
+
+function rawWktRecords(text) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, index) => {
+      const { name, wkt } = parseNamedWktRecord(line, index + 1);
+      return { name, wkt, lineNumber: index + 1 };
+    });
 }
 
 function parseCoordinatePair(value, lineNumber) {
@@ -1049,13 +1119,9 @@ function removeClosingCoordinate(coordinates) {
 }
 
 function parseZonesWkt(text) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      const lineNumber = index + 1;
-      const { name, wkt } = parseNamedWktRecord(line, lineNumber);
+  const records =
+    parseWktJsonRecords(text, "zona", "Zonas WKT") ?? rawWktRecords(text);
+  return records.map(({ name, wkt, lineNumber }) => {
       const polygonMatch = wkt.match(/^POLYGON\s*\(\((.+)\)\)\s*$/i);
       if (polygonMatch) {
         const coordinates = removeClosingCoordinate(
@@ -1086,13 +1152,9 @@ function parseZonesWkt(text) {
 }
 
 function parsePointsWkt(text) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      const lineNumber = index + 1;
-      const { name, wkt } = parseNamedWktRecord(line, lineNumber);
+  const records =
+    parseWktJsonRecords(text, "punto", "Puntos WKT") ?? rawWktRecords(text);
+  return records.map(({ name, wkt, lineNumber }) => {
       const pointMatch = wkt.match(
         /^POINT\s*\(\s*([-+\d.eE]+)\s+([-+\d.eE]+)\s*\)\s*$/i,
       );
@@ -1287,7 +1349,7 @@ function buildMapConfiguration() {
   const center = state.map ? latLngLiteral(state.map.getCenter()) : null;
   return {
     schema: "geocanvas-map-config",
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     settings: {
       edgeThresholdMeters: state.edgeThresholdMeters,
@@ -1298,31 +1360,15 @@ function buildMapConfiguration() {
           zoom: state.map.getZoom(),
         }
       : null,
-    zones: state.shapes.map((shape) =>
-      shape.type === "polygon"
-        ? {
-            type: "polygon",
-            name: shape.name || undefined,
-            coordinates: getPolygonCoordinates(shape.overlay).map(({ lat, lng }) => [
-              roundCoordinate(lng),
-              roundCoordinate(lat),
-            ]),
-          }
-        : {
-            type: "circle",
-            name: shape.name || undefined,
-            center: [
-              roundCoordinate(latLngLiteral(shape.overlay.getCenter()).lng),
-              roundCoordinate(latLngLiteral(shape.overlay.getCenter()).lat),
-            ],
-            radiusMeters: Number(shape.overlay.getRadius().toFixed(3)),
-          },
-    ),
+    zones: state.shapes.map((shape) => ({
+      ...(shape.name ? { name: shape.name } : {}),
+      zona: shapeToEditableWkt(shape),
+    })),
     points: state.points.map((point) => {
       const position = latLngLiteral(point.marker.position);
       return {
-        name: point.name || undefined,
-        coordinates: [roundCoordinate(position.lng), roundCoordinate(position.lat)],
+        ...(point.name ? { name: point.name } : {}),
+        punto: `POINT (${formatCoordinate(position.lng)} ${formatCoordinate(position.lat)})`,
       };
     }),
   };
@@ -1343,8 +1389,18 @@ function downloadMapConfiguration() {
 }
 
 function normalizeConfiguration(config) {
-  if (!config || config.schema !== "geocanvas-map-config" || config.version !== 1) {
-    throw new Error("El archivo no es una configuración GeoCanvas versión 1.");
+  if (
+    !config ||
+    config.schema !== "geocanvas-map-config" ||
+    ![1, 2].includes(config.version)
+  ) {
+    throw new Error("El archivo no es una configuración GeoCanvas compatible.");
+  }
+  if (config.version === 2) {
+    return {
+      zones: parseZonesWkt(JSON.stringify(config.zones ?? [])),
+      points: parsePointsWkt(JSON.stringify(config.points ?? [])),
+    };
   }
   const zones = (config.zones ?? []).map((zone, index) => {
     if (zone.type === "polygon") {
@@ -1582,29 +1638,40 @@ function pointZoneState(point, shape) {
     const signedDistance = distanceMeters(center, point) - shape.overlay.getRadius();
     const edgeDistance = Math.abs(signedDistance);
     if (edgeDistance <= state.edgeThresholdMeters) {
-      return { status: "edge", distance: edgeDistance };
+      return {
+        status: "edge",
+        distance: edgeDistance,
+        edgeSide: signedDistance <= 0 ? "inside" : "outside",
+      };
     }
     return {
       status: signedDistance < 0 ? "inside" : "outside",
       distance: edgeDistance,
+      edgeSide: null,
     };
   }
 
   const vertices = getPolygonCoordinates(shape.overlay);
   const edgeDistance = distanceToPolygonBoundaryMeters(point, vertices);
+  const inside = pointInPolygon(point, vertices);
   if (edgeDistance <= state.edgeThresholdMeters) {
-    return { status: "edge", distance: edgeDistance };
+    return {
+      status: "edge",
+      distance: edgeDistance,
+      edgeSide: inside ? "inside" : "outside",
+    };
   }
   return {
-    status: pointInPolygon(point, vertices) ? "inside" : "outside",
+    status: inside ? "inside" : "outside",
     distance: edgeDistance,
+    edgeSide: null,
   };
 }
 
 function recalculatePointStatuses() {
   const statusPriority = { unassigned: 0, outside: 1, edge: 2, inside: 3 };
   state.points.forEach((point) => {
-    let best = { status: "unassigned", distance: null };
+    let best = { status: "unassigned", distance: null, edgeSide: null };
     const position = latLngLiteral(point.marker.position);
 
     state.shapes.forEach((shape) => {
@@ -1620,6 +1687,7 @@ function recalculatePointStatuses() {
 
     point.status = best.status;
     point.distanceToEdge = best.distance;
+    point.edgeSide = best.edgeSide;
     const pin = point.marker.querySelector(".custom-pin");
     if (pin) {
       pin.classList.remove("status-inside", "status-edge", "status-outside");
@@ -1666,6 +1734,12 @@ function polygonAreaSquareMeters(points) {
 function formatDistance(meters) {
   if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
   return `${Math.round(meters).toLocaleString("es-MX")} m`;
+}
+
+function formatEdgeDistance(meters) {
+  if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
+  const rounded = Number(meters.toFixed(meters < 100 ? 1 : 0));
+  return `${rounded.toLocaleString("es-MX")} m`;
 }
 
 function formatArea(squareMeters) {
