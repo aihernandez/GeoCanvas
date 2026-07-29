@@ -590,8 +590,7 @@ function createPinElement(index) {
 }
 
 function addPoint(position) {
-  state.nameCounters.point += 1;
-  const index = state.nameCounters.point;
+  const index = state.points.length + 1; // posición en la lista, no un contador global
   const marker = new state.AdvancedMarkerElement({
     map: state.map,
     position,
@@ -601,11 +600,12 @@ function addPoint(position) {
     gmpDraggable: true,
     zIndex: 1000 + state.points.length,
   });
-  marker.append(createPinElement(state.points.length + 1));
+  marker.append(createPinElement(index));
 
   const point = {
     id: `point-${state.idCounter++}`,
     name: `Punto ${index}`,
+    autoNamed: true, // nombre por defecto: se renumera al borrar; false si el usuario lo renombra
     marker,
     status: "unassigned",
     distanceToEdge: null,
@@ -657,6 +657,26 @@ function destinationPoint(origin, meters, bearingDegrees) {
   return { lat: (lat2 * 180) / Math.PI, lng: (lng2 * 180) / Math.PI };
 }
 
+function edgeDistanceAlongBearing(shape, center, bearing) {
+  if (shape.type === "circle") {
+    return shape.overlay.getRadius();
+  }
+  // Rayo desde el centroide hacia `bearing`: busca por bisección dónde cruza el
+  // perímetro del polígono (la primera transición dentro→fuera).
+  const vertices = getPolygonCoordinates(shape.overlay);
+  const isInside = (meters) => pointInPolygon(destinationPoint(center, meters, bearing), vertices);
+  if (!isInside(0)) return 0; // centroide fuera (polígono cóncavo) → borde ≈ centro
+  let outside = 1;
+  while (isInside(outside) && outside < 1e7) outside *= 2;
+  let inside = 0;
+  for (let step = 0; step < 40; step += 1) {
+    const mid = (inside + outside) / 2;
+    if (isInside(mid)) inside = mid;
+    else outside = mid;
+  }
+  return (inside + outside) / 2;
+}
+
 function addPointAtDistance() {
   const shape = state.shapes.find((item) => item.id === state.selectedShapeId);
   if (!shape) {
@@ -664,14 +684,25 @@ function addPointAtDistance() {
     return;
   }
   const distance = Number($("#pointDistanceInput").value);
-  if (!Number.isFinite(distance) || distance < 0) {
+  if (!Number.isFinite(distance)) {
     showToast("Distancia inválida", "alert-triangle");
     return;
   }
   const bearingValue = Number($("#pointBearingInput").value);
   const bearing = Number.isFinite(bearingValue) ? bearingValue : 0;
-  addPoint(destinationPoint(shapeCenter(shape), distance, bearing));
-  showToast(`Punto a ${formatDistance(distance)} (${bearing}°) del centro de ${shape.name}`);
+  const fromEdge = $("#pointFromEdge").checked;
+  if (!fromEdge && distance < 0) {
+    showToast("Distancia inválida", "alert-triangle");
+    return;
+  }
+  const center = shapeCenter(shape);
+  // Desde el borde: 0 = en el perímetro, + = afuera, − = adentro.
+  const offsetFromCenter = fromEdge
+    ? edgeDistanceAlongBearing(shape, center, bearing) + distance
+    : distance;
+  addPoint(destinationPoint(center, Math.max(0, offsetFromCenter), bearing));
+  const reference = fromEdge ? "del borde" : "del centro";
+  showToast(`Punto a ${formatDistance(Math.abs(distance))} ${reference} (${bearing}°) de ${shape.name}`);
 }
 
 function deletePoint(id) {
@@ -692,6 +723,7 @@ function deletePoint(id) {
 
 function renumberPoints() {
   state.points.forEach((point, index) => {
+    if (point.autoNamed) point.name = `Punto ${index + 1}`;
     point.marker.title = point.name;
     point.marker.zIndex = 1000 + index;
     const label = point.marker.querySelector(".custom-pin span");
@@ -842,7 +874,14 @@ function openPointPopup(id) {
   renameButton.setAttribute("aria-label", `Cambiar nombre de ${point.name}`);
   renameButton.innerHTML = '<i data-lucide="pencil"></i>';
   renameButton.addEventListener("click", () => openRenameModal("point", point.id));
-  actions.append(copyButton, renameButton);
+  const deleteButton = document.createElement("button");
+  deleteButton.className = "point-popup-button danger";
+  deleteButton.type = "button";
+  deleteButton.title = "Eliminar punto";
+  deleteButton.setAttribute("aria-label", `Eliminar ${point.name}`);
+  deleteButton.innerHTML = '<i data-lucide="trash-2"></i>';
+  deleteButton.addEventListener("click", () => deletePoint(point.id));
+  actions.append(copyButton, renameButton, deleteButton);
   popup.append(header, label, coordinateValue);
   if (edgeDistance) popup.append(edgeDistance);
   popup.append(actions);
@@ -885,6 +924,7 @@ function startInlinePointRename(point, titleNode) {
     const name = input.value.trim().replace(/\s+/g, " ");
     if (save && name) {
       point.name = name;
+      point.autoNamed = false;
       point.marker.title = name;
       titleNode.textContent = name;
       titleNode.setAttribute("aria-label", `Cambiar nombre de ${name}`);
@@ -950,6 +990,7 @@ function saveRename() {
 
   entity.name = name;
   if (state.renameTarget.kind === "point") {
+    entity.autoNamed = false;
     entity.marker.title = name;
   }
   const renamedPointId =

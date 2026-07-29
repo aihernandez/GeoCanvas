@@ -35,19 +35,25 @@ El sitio publicado es privado y requiere acceso autorizado.
 ### Puntos o dispositivos
 
 - Creación de uno o varios puntos, incluso dentro de un polígono o círculo.
-- Creación de un punto a una **distancia y rumbo exactos** desde el centro de la
-  zona seleccionada (círculo: su centro; polígono: su centroide). Se ingresan la
-  distancia en metros y el rumbo en grados (0° = norte) desde el panel de la zona.
-  Sirve para ubicar un dispositivo justo en el borde o dentro de la banda de una
-  geocerca sin depender del arrastre — p. ej. a 470 m del centro de un círculo de
-  500 m para probar la entrada.
+- Creación de un punto a una **distancia y rumbo exactos** respecto de la zona
+  seleccionada, desde el panel de la zona (distancia en metros, rumbo en grados,
+  0° = norte). Dos modos:
+  - **Desde el centro** (círculo: su centro; polígono: su centroide).
+  - **Desde el borde**: la distancia se mide desde el perímetro — `0` = justo en el
+    borde, `+` afuera, `−` adentro. Funciona para círculos y polígonos (en el
+    polígono se calcula el cruce del rumbo con el perímetro). Ideal para ubicar un
+    dispositivo exactamente en el borde o dentro de la banda de una geocerca sin
+    arrastrar.
 - Marcadores arrastrables.
-- Lista numerada de todos los puntos.
+- Lista numerada de todos los puntos; el número por defecto (`Punto N`) sigue la
+  posición en la lista y se **renumera al eliminar** (los nombres personalizados se
+  conservan).
 - Centrado, renombrado, copia de coordenadas y eliminación individual.
 - Popup al hacer clic sobre un marcador con:
   - nombre del punto;
   - latitud y longitud;
   - botón para copiar las coordenadas;
+  - botón para eliminar el punto;
   - edición del nombre con doble clic, `Enter` o `F2`;
   - distancia a la orilla más cercana cuando el punto está en estado amarillo;
   - indicación de si el punto está del lado interior o exterior de esa orilla.

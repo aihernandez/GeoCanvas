@@ -1152,6 +1152,14 @@ kbd {
   border-color: var(--line-strong);
 }
 
+.distance-point-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #85908c;
+  font-size: 9px;
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 100;
@@ -1719,7 +1727,7 @@ kbd {
 
 .point-popup-actions {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   gap: 6px;
   margin-top: 9px;
 }
@@ -1748,6 +1756,15 @@ kbd {
   border-color: var(--ink);
   color: #fff;
   background: var(--ink);
+}
+
+.point-popup-button.danger {
+  color: #c0392b;
+}
+
+.point-popup-button.danger:hover {
+  border-color: #c0392b;
+  background: #fdecea;
 }
 
 .point-popup-button svg {

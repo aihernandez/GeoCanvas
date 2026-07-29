@@ -216,16 +216,20 @@
                   <div class="distance-point-fields">
                     <label>
                       Distancia (m)
-                      <input id="pointDistanceInput" type="number" min="0" step="1" value="470" />
+                      <input id="pointDistanceInput" type="number" step="1" value="470" />
                     </label>
                     <label>
                       Rumbo (°)
                       <input id="pointBearingInput" type="number" min="0" max="360" step="1" value="0" />
                     </label>
                   </div>
+                  <label class="distance-point-mode">
+                    <input id="pointFromEdge" type="checkbox" />
+                    Medir desde el borde (0 = en el borde, − = adentro)
+                  </label>
                   <button class="small-button" id="addPointAtDistanceButton" type="button">
                     <i data-lucide="map-pin"></i>
-                    Agregar punto desde el centro
+                    Agregar punto
                   </button>
                 </div>
               </div>
