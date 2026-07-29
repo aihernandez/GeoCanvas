@@ -684,25 +684,20 @@ function addPointAtDistance() {
     return;
   }
   const distance = Number($("#pointDistanceInput").value);
-  if (!Number.isFinite(distance)) {
+  if (!Number.isFinite(distance) || distance < 0) {
     showToast("Distancia inválida", "alert-triangle");
     return;
   }
   const bearingValue = Number($("#pointBearingInput").value);
   const bearing = Number.isFinite(bearingValue) ? bearingValue : 0;
-  const fromEdge = $("#pointFromEdge").checked;
-  if (!fromEdge && distance < 0) {
-    showToast("Distancia inválida", "alert-triangle");
-    return;
-  }
+  const inside = $("#pointInside").checked;
   const center = shapeCenter(shape);
-  // Desde el borde: 0 = en el perímetro, + = afuera, − = adentro.
-  const offsetFromCenter = fromEdge
-    ? edgeDistanceAlongBearing(shape, center, bearing) + distance
-    : distance;
+  // Siempre relativo al borde: 0 = en el perímetro; el check decide adentro/afuera.
+  const edge = edgeDistanceAlongBearing(shape, center, bearing);
+  const offsetFromCenter = inside ? edge - distance : edge + distance;
   addPoint(destinationPoint(center, Math.max(0, offsetFromCenter), bearing));
-  const reference = fromEdge ? "del borde" : "del centro";
-  showToast(`Punto a ${formatDistance(Math.abs(distance))} ${reference} (${bearing}°) de ${shape.name}`);
+  const side = distance === 0 ? "en el borde" : inside ? "adentro del borde" : "afuera del borde";
+  showToast(`Punto a ${formatDistance(distance)} ${side} (${bearing}°) de ${shape.name}`);
 }
 
 function deletePoint(id) {

@@ -212,11 +212,11 @@
                 </div>
 
                 <div class="distance-point-tool">
-                  <span class="eyebrow">Punto a distancia exacta</span>
+                  <span class="eyebrow">Punto a distancia del borde</span>
                   <div class="distance-point-fields">
                     <label>
                       Distancia (m)
-                      <input id="pointDistanceInput" type="number" step="1" value="470" />
+                      <input id="pointDistanceInput" type="number" min="0" step="1" value="20" />
                     </label>
                     <label>
                       Rumbo (°)
@@ -224,8 +224,8 @@
                     </label>
                   </div>
                   <label class="distance-point-mode">
-                    <input id="pointFromEdge" type="checkbox" />
-                    Medir desde el borde (0 = en el borde, − = adentro)
+                    <input id="pointInside" type="checkbox" />
+                    Hacia adentro del borde (si no, hacia afuera)
                   </label>
                   <button class="small-button" id="addPointAtDistanceButton" type="button">
                     <i data-lucide="map-pin"></i>
