@@ -236,6 +236,33 @@ El botón **Descargar configuración** genera un archivo JSON con el esquema
 La carga sigue siendo compatible con archivos `geocanvas-map-config` versión 1.
 Al restaurar un archivo completo se reemplaza el contenido actual del mapa.
 
+### Trayectoria (opcional)
+
+Por defecto la exportación es **plana**: los puntos van en `points` sin orden ni
+tiempo. Si se marca **Incluir trayectoria** antes de descargar, se agrega además un
+objeto `trajectory` con los puntos **en orden de la lista**, cada uno con un
+timestamp (`t`, espaciados por el *intervalo* configurable) y una precisión
+(`accuracy_m`). Representa un dispositivo **moviéndose** — para simular su recorrido
+frame a frame, no solo posiciones sueltas:
+
+```json
+{
+  "schema": "geocanvas-map-config",
+  "version": 2,
+  "settings": { "edgeThresholdMeters": 20 },
+  "zones": [ { "name": "Planta", "zona": "CIRCLE (-99.13 19.43, 500)" } ],
+  "points": [ { "name": "Equipo 01", "punto": "POINT (-99.13 19.4354)" } ],
+  "trajectory": {
+    "path": [
+      { "name": "Equipo 01", "punto": "POINT (-99.13 19.4354)", "t": "2026-07-29T10:00:00.000Z", "accuracy_m": 10 }
+    ]
+  }
+}
+```
+
+`points` sigue estando (para consumidores planos); `trajectory` es aditivo. Al
+importar un archivo, `trajectory` se ignora (los puntos se recargan de `points`).
+
 ## Tecnologías
 
 | Tecnología | Uso |

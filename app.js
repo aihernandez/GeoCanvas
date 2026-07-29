@@ -1437,7 +1437,7 @@ function loadDataLists() {
 
 function buildMapConfiguration() {
   const center = state.map ? latLngLiteral(state.map.getCenter()) : null;
-  return {
+  const configuration = {
     schema: "geocanvas-map-config",
     version: 2,
     exportedAt: new Date().toISOString(),
@@ -1459,6 +1459,29 @@ function buildMapConfiguration() {
       return {
         ...(point.name ? { name: point.name } : {}),
         punto: `POINT (${formatCoordinate(position.lng)} ${formatCoordinate(position.lat)})`,
+      };
+    }),
+  };
+  // Opt-in: la trayectoria es la lista de puntos EN ORDEN con tiempo y precisión.
+  // Sin marcar, la exportación queda plana (solo `points`), como hasta ahora.
+  if ($("#exportTrajectory")?.checked && state.points.length > 0) {
+    configuration.trajectory = buildTrajectory();
+  }
+  return configuration;
+}
+
+function buildTrajectory() {
+  const intervalSeconds = Math.max(1, Number($("#trajectoryIntervalInput").value) || 10);
+  const accuracyMeters = Math.max(0, Number($("#trajectoryAccuracyInput").value) || 0);
+  const startTime = Date.now();
+  return {
+    path: state.points.map((point, index) => {
+      const position = latLngLiteral(point.marker.position);
+      return {
+        ...(point.name ? { name: point.name } : {}),
+        punto: `POINT (${formatCoordinate(position.lng)} ${formatCoordinate(position.lat)})`,
+        t: new Date(startTime + index * intervalSeconds * 1000).toISOString(),
+        accuracy_m: accuracyMeters,
       };
     }),
   };
@@ -2063,6 +2086,9 @@ function bindUi() {
   $("#fitButton").addEventListener("click", fitAll);
   $("#locateButton").addEventListener("click", locateUser);
   $("#downloadConfigButton").addEventListener("click", downloadMapConfiguration);
+  $("#exportTrajectory").addEventListener("change", (event) => {
+    $("#trajectoryOptions").hidden = !event.target.checked;
+  });
   $("#edgeThresholdInput").addEventListener("input", (event) => {
     const value = Number(event.target.value);
     if (!Number.isFinite(value) || value <= 0) return;

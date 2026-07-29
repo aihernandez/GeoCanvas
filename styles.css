@@ -1160,6 +1160,36 @@ kbd {
   font-size: 9px;
 }
 
+.trajectory-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.trajectory-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.trajectory-options label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #85908c;
+  font-size: 8px;
+}
+
+.trajectory-options input {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 500 11px "DM Mono", monospace;
+  color: var(--ink);
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 100;

@@ -307,6 +307,20 @@
               <span><i class="legend-dot edge"></i>En orilla</span>
               <span><i class="legend-dot outside"></i>Fuera</span>
             </div>
+            <label class="trajectory-toggle">
+              <input id="exportTrajectory" type="checkbox" />
+              <span>Incluir <strong>trayectoria</strong> (puntos en orden, con tiempo y precisión)</span>
+            </label>
+            <div class="trajectory-options" id="trajectoryOptions" hidden>
+              <label>
+                Intervalo (s)
+                <input id="trajectoryIntervalInput" type="number" min="1" step="1" value="10" />
+              </label>
+              <label>
+                Precisión (m)
+                <input id="trajectoryAccuracyInput" type="number" min="0" step="1" value="10" />
+              </label>
+            </div>
             <button class="download-config-button" id="downloadConfigButton" type="button">
               <i data-lucide="download"></i>
               <span>Descargar configuración</span>
