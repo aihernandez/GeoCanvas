@@ -66,7 +66,8 @@ define círculos con centro y radio. En GeoJSON, los nombres se guardan en
 El archivo completo usa el esquema `geocanvas-map-config` versión 2 y reutiliza
 los campos `zona` y `punto`. Contiene además la vista del mapa y la distancia de
 proximidad. La carga sigue siendo compatible con archivos de versión 1 y la API
-key nunca se incluye.
+key nunca se incluye. Al restaurarlo, el mapa encuadra automáticamente todos los
+polígonos y círculos; si no hay zonas, encuadra los puntos.
 
 ## Nota sobre círculos
 

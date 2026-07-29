@@ -1458,15 +1458,7 @@ function loadMapConfiguration(config) {
   zones.forEach(addZoneDescriptor);
   points.forEach(addPointDescriptor);
   renderAll();
-
-  const [lng, lat] = config.view?.center ?? [];
-  const zoom = Number(config.view?.zoom);
-  if ([lng, lat, zoom].every(Number.isFinite)) {
-    state.map.setCenter({ lat: Number(lat), lng: Number(lng) });
-    state.map.setZoom(zoom);
-  } else {
-    fitAll();
-  }
+  fitAll({ preferShapes: true });
   populateDataListsFromMap();
 }
 
@@ -1517,7 +1509,7 @@ function clearAll() {
   showToast("Mapa limpio", "trash-2");
 }
 
-function fitAll() {
+function fitAll({ preferShapes = false } = {}) {
   if (!state.map) {
     openModal($("#apiModal"));
     return;
@@ -1533,10 +1525,12 @@ function fitAll() {
       shape.overlay.getPath().forEach((vertex) => bounds.extend(vertex));
     }
   });
-  state.points.forEach((point) => {
-    hasObjects = true;
-    bounds.extend(point.marker.position);
-  });
+  if (!preferShapes || !state.shapes.length) {
+    state.points.forEach((point) => {
+      hasObjects = true;
+      bounds.extend(point.marker.position);
+    });
+  }
 
   if (hasObjects) {
     state.map.fitBounds(bounds, 70);
