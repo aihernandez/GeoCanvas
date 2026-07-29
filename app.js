@@ -891,6 +891,9 @@ function openPointPopup(id) {
     state.pointInfoWindow.addListener("closeclick", () => {
       state.openPointId = null;
     });
+    // El InfoWindow adjunta su DOM después de open(); domready es el momento
+    // fiable para que Lucide reemplace los <i data-lucide> por SVG.
+    state.pointInfoWindow.addListener("domready", refreshIcons);
   }
   state.pointInfoWindow.setOptions({
     ariaLabel: point.name,
