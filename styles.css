@@ -1174,6 +1174,10 @@ kbd {
   gap: 8px;
 }
 
+.trajectory-options[hidden] {
+  display: none;
+}
+
 .trajectory-options label {
   display: flex;
   flex-direction: column;

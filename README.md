@@ -81,9 +81,9 @@ El sitio publicado es privado y requiere acceso autorizado.
   - selector de archivo;
   - arrastrar y soltar el archivo sobre la aplicación.
 - Descarga de toda la configuración desde la barra lateral.
-- Botón **Visualizar** junto a *Descargar configuración*: muestra en un diálogo el
-  JSON exacto que se descargará y permite copiarlo, sin necesidad de bajar el
-  archivo.
+- Botón **Visualizar** junto a *Descargar configuración*: genera una vista previa
+  del JSON y permite copiarla sin descargar el archivo. Las fechas de exportación
+  y trayectoria se recalculan al pulsar **Descargar configuración**.
 - Restauración de zonas, puntos, nombres y distancia de proximidad.
 - Encuadre automático de todos los polígonos y círculos después de cargar un
   archivo. Si el archivo no contiene zonas, se encuadran los puntos.

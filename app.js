@@ -17,6 +17,7 @@ const state = {
   polygonVertices: [],
   circleDraft: null,
   circleCenter: null,
+  resizeBox: null,
   listeners: [],
   toastTimer: null,
   idCounter: 1,
@@ -421,7 +422,21 @@ function scalePolygonToBounds(overlay, fromBounds, toBounds) {
     lat: toSW.lat() + ((latLng.lat() - fromSW.lat()) / spanLatFrom) * spanLatTo,
     lng: toSW.lng() + ((latLng.lng() - fromSW.lng()) / spanLngFrom) * spanLngTo,
   }));
-  overlay.setPath(scaled);
+  replacePolygonPath(overlay, scaled);
+}
+
+function replacePolygonPath(overlay, coordinates) {
+  const path = overlay.getPath();
+  while (path.getLength() > coordinates.length) {
+    path.removeAt(path.getLength() - 1);
+  }
+  coordinates.forEach((coordinate, index) => {
+    if (index < path.getLength()) {
+      path.setAt(index, coordinate);
+    } else {
+      path.push(coordinate);
+    }
+  });
 }
 
 const _RESIZE_HANDLE_KEYS = ["ne", "nw", "se", "sw", "n", "s", "e", "w"];
@@ -678,7 +693,11 @@ function shapeToGeoJson(shape) {
 function updateShapeExport() {
   const shape = state.shapes.find((item) => item.id === state.selectedShapeId);
   const card = $("#shapeExportCard");
+  const output = $("#shapeOutput");
+  const canEdit = Boolean(shape) && state.shapeFormat === "wkt";
   card.classList.toggle("is-disabled", !shape);
+  output.readOnly = !canEdit;
+  $("#applyShapeButton").disabled = !canEdit;
 
   if (!shape) {
     $("#selectedShapeTitle").textContent = "Selecciona una geometría";
@@ -692,7 +711,7 @@ function updateShapeExport() {
 
   $("#selectedShapeTitle").textContent = shape.name;
   $("#selectedShapeType").textContent = shape.type === "polygon" ? "Polígono" : "Círculo";
-  $("#shapeOutput").value =
+  output.value =
     state.shapeFormat === "wkt" ? shapeToEditableWkt(shape) : shapeToGeoJson(shape);
 
   if (shape.type === "polygon") {
@@ -714,7 +733,7 @@ function applyShapeEdit() {
     return;
   }
   if (state.shapeFormat !== "wkt") {
-    showToast("Cambiá al formato WKT para aplicar", "alert-triangle");
+    showToast("Cambia al formato WKT para aplicar", "alert-triangle");
     return;
   }
   let parsed;
@@ -734,7 +753,7 @@ function applyShapeEdit() {
   }
   hideResizeBox();
   if (shape.type === "polygon") {
-    shape.overlay.setPath(parsed.coordinates);
+    replacePolygonPath(shape.overlay, parsed.coordinates);
   } else {
     shape.overlay.setCenter(parsed.center);
     shape.overlay.setRadius(parsed.radiusMeters);
@@ -794,14 +813,44 @@ function shapeCenter(shape) {
     return latLngLiteral(shape.overlay.getCenter());
   }
   const coordinates = getPolygonCoordinates(shape.overlay);
-  const total = coordinates.reduce(
+  const average = coordinates.reduce(
     (accumulator, point) => ({
       lat: accumulator.lat + point.lat,
       lng: accumulator.lng + point.lng,
     }),
     { lat: 0, lng: 0 },
   );
-  return { lat: total.lat / coordinates.length, lng: total.lng / coordinates.length };
+  average.lat /= coordinates.length;
+  average.lng /= coordinates.length;
+  if (pointInPolygon(average, coordinates)) return average;
+
+  // El promedio puede quedar fuera de un polígono cóncavo. Una línea horizontal
+  // entre cada par de latitudes de vértices produce intervalos interiores; se
+  // elige el punto medio del intervalo más ancho.
+  const latitudes = [...new Set(coordinates.map(({ lat }) => lat))].sort((a, b) => a - b);
+  let best = null;
+  for (let index = 0; index < latitudes.length - 1; index += 1) {
+    const lat = (latitudes[index] + latitudes[index + 1]) / 2;
+    const intersections = [];
+    for (let edgeIndex = 0; edgeIndex < coordinates.length; edgeIndex += 1) {
+      const start = coordinates[edgeIndex];
+      const end = coordinates[(edgeIndex + 1) % coordinates.length];
+      if ((start.lat > lat) === (end.lat > lat)) continue;
+      intersections.push(
+        start.lng + ((lat - start.lat) * (end.lng - start.lng)) / (end.lat - start.lat),
+      );
+    }
+    intersections.sort((a, b) => a - b);
+    for (let pairIndex = 0; pairIndex + 1 < intersections.length; pairIndex += 2) {
+      const west = intersections[pairIndex];
+      const east = intersections[pairIndex + 1];
+      const width = east - west;
+      if (!best || width > best.width) {
+        best = { lat, lng: (west + east) / 2, width };
+      }
+    }
+  }
+  return best ? { lat: best.lat, lng: best.lng } : average;
 }
 
 function destinationPoint(origin, meters, bearingDegrees) {
@@ -827,20 +876,39 @@ function edgeDistanceAlongBearing(shape, center, bearing) {
   if (shape.type === "circle") {
     return shape.overlay.getRadius();
   }
-  // Rayo desde el centroide hacia `bearing`: busca por bisección dónde cruza el
-  // perímetro del polígono (la primera transición dentro→fuera).
+
   const vertices = getPolygonCoordinates(shape.overlay);
-  const isInside = (meters) => pointInPolygon(destinationPoint(center, meters, bearing), vertices);
-  if (!isInside(0)) return 0; // centroide fuera (polígono cóncavo) → borde ≈ centro
-  let outside = 1;
-  while (isInside(outside) && outside < 1e7) outside *= 2;
-  let inside = 0;
-  for (let step = 0; step < 40; step += 1) {
-    const mid = (inside + outside) / 2;
-    if (isInside(mid)) inside = mid;
-    else outside = mid;
+  const earthRadius = 6371008.8;
+  const referenceLat = (center.lat * Math.PI) / 180;
+  const project = (coordinate) => ({
+    x:
+      ((coordinate.lng - center.lng) * Math.PI * earthRadius * Math.cos(referenceLat)) /
+      180,
+    y: ((coordinate.lat - center.lat) * Math.PI * earthRadius) / 180,
+  });
+  const bearingRadians = (bearing * Math.PI) / 180;
+  const direction = { x: Math.sin(bearingRadians), y: Math.cos(bearingRadians) };
+  const cross = (first, second) => first.x * second.y - first.y * second.x;
+  let nearest = Number.POSITIVE_INFINITY;
+
+  for (let index = 0; index < vertices.length; index += 1) {
+    const start = project(vertices[index]);
+    const end = project(vertices[(index + 1) % vertices.length]);
+    const segment = { x: end.x - start.x, y: end.y - start.y };
+    const denominator = cross(direction, segment);
+    if (Math.abs(denominator) < 1e-9) continue;
+    const rayDistance = cross(start, segment) / denominator;
+    const segmentRatio = cross(start, direction) / denominator;
+    if (
+      rayDistance >= -1e-7 &&
+      segmentRatio >= -1e-7 &&
+      segmentRatio <= 1 + 1e-7
+    ) {
+      nearest = Math.min(nearest, Math.max(0, rayDistance));
+    }
   }
-  return (inside + outside) / 2;
+
+  return Number.isFinite(nearest) ? nearest : 0;
 }
 
 function addPointAtDistance() {
@@ -855,13 +923,22 @@ function addPointAtDistance() {
     return;
   }
   const bearingValue = Number($("#pointBearingInput").value);
-  const bearing = Number.isFinite(bearingValue) ? bearingValue : 0;
+  const bearing = Number.isFinite(bearingValue)
+    ? ((bearingValue % 360) + 360) % 360
+    : 0;
   const inside = $("#pointInside").checked;
   const center = shapeCenter(shape);
   // Siempre relativo al borde: 0 = en el perímetro; el check decide adentro/afuera.
   const edge = edgeDistanceAlongBearing(shape, center, bearing);
+  if (inside && distance > edge) {
+    showToast(
+      `La distancia interior máxima en este rumbo es ${formatEdgeDistance(edge)}`,
+      "alert-triangle",
+    );
+    return;
+  }
   const offsetFromCenter = inside ? edge - distance : edge + distance;
-  addPoint(destinationPoint(center, Math.max(0, offsetFromCenter), bearing));
+  addPoint(destinationPoint(center, offsetFromCenter, bearing));
   const side = distance === 0 ? "en el borde" : inside ? "adentro del borde" : "afuera del borde";
   showToast(`Punto a ${formatDistance(distance)} ${side} (${bearing}°) de ${shape.name}`);
 }
@@ -1628,11 +1705,13 @@ function addPointDescriptor(descriptor) {
   if (descriptor.name) {
     const point = state.points.at(-1);
     point.name = String(descriptor.name).slice(0, 60);
+    point.autoNamed = false;
     point.marker.title = point.name;
   }
 }
 
 function resetMapData({ render = true } = {}) {
+  hideResizeBox();
   state.shapes.forEach((shape) => {
     shape.eventHandles.forEach((listener) => listener.remove());
     shape.overlay.setMap(null);
@@ -2397,7 +2476,9 @@ export {
   coordinatesToWktPolygon,
   distanceMeters,
   distanceToPolygonBoundaryMeters,
+  edgeDistanceAlongBearing,
   normalizeConfiguration,
+  parseLatLngInput,
   parsePointsGeoJson,
   parsePointsWkt,
   parseZonesGeoJson,
@@ -2405,5 +2486,7 @@ export {
   pointInPolygon,
   pointZoneState,
   polygonAreaSquareMeters,
+  replacePolygonPath,
+  shapeCenter,
   startInlinePointRename,
 };
