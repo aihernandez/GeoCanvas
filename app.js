@@ -414,10 +414,14 @@ function replacePolygonPath(overlay, coordinates) {
     path.removeAt(path.getLength() - 1);
   }
   coordinates.forEach((coordinate, index) => {
+    // getPath() devuelve MVCArray<LatLng>. A diferencia de Polygon#setPath,
+    // MVCArray#setAt no convierte LatLngLiteral; insertar el objeto plano hace
+    // que el renderer descarte el path completo.
+    const position = new google.maps.LatLng(coordinate);
     if (index < path.getLength()) {
-      path.setAt(index, coordinate);
+      path.setAt(index, position);
     } else {
-      path.push(coordinate);
+      path.push(position);
     }
   });
 }
@@ -453,8 +457,8 @@ function showResizeBox(shape) {
   if (shape.type !== "polygon") return;
   // El recuadro es el único control mientras está: reemplaza la edición de vértices
   // y el arrastre propio del polígono. Arrastrar el recuadro MUEVE la zona;
-  // arrastrar una manija la ESCALA (ambos casos los cubre scalePolygonToBounds:
-  // mover = misma escala con el SW desplazado).
+  // arrastrar una manija la ESCALA. Ambos casos transforman siempre la instantánea
+  // original hacia los límites actuales para evitar acumulación de error.
   shape.overlay.setEditable(false);
   shape.overlay.setDraggable(false);
   const originalVertices = getPolygonCoordinates(shape.overlay);

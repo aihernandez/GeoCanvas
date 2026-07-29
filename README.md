@@ -357,16 +357,17 @@ Estos son los archivos nuevos que ejecuta la aplicación:
 
 También se crearon estos archivos JavaScript para calidad y automatización:
 
-| Archivo                             | Para qué sirve                                                                         |
-| ----------------------------------- | -------------------------------------------------------------------------------------- |
-| `eslint.config.js`                  | Configuración flat de ESLint para navegador, Node.js, Worker y pruebas.                |
-| `vitest.config.js`                  | Configura las pruebas unitarias, archivos incluidos, cobertura y umbrales mínimos.     |
-| `playwright.config.js`              | Configura Chromium, el servidor Vite, reintentos, trazas y capturas E2E.               |
-| `tests/geometry.test.js`            | Prueba cálculos geométricos y estados de proximidad.                                   |
-| `tests/formats.test.js`             | Prueba importación y exportación WKT/GeoJSON.                                          |
-| `tests/configuration.test.js`       | Prueba JSON Schema, migraciones y rechazo de configuraciones inválidas.                |
-| `tests/point-status-client.test.js` | Prueba el fallback síncrono y la activación diferida del Worker.                       |
-| `e2e/app.spec.js`                   | Prueba en navegador el arranque y los flujos de API, datos, ayuda y vista previa JSON. |
+| Archivo                             | Para qué sirve                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `eslint.config.js`                  | Configuración flat de ESLint para navegador, Node.js, Worker y pruebas.                                          |
+| `vitest.config.js`                  | Configura las pruebas unitarias, archivos incluidos, cobertura y umbrales mínimos.                               |
+| `playwright.config.js`              | Configura Chromium, el servidor Vite, reintentos, trazas y capturas E2E.                                         |
+| `tests/geometry.test.js`            | Prueba cálculos geométricos y estados de proximidad.                                                             |
+| `tests/formats.test.js`             | Prueba importación y exportación WKT/GeoJSON.                                                                    |
+| `tests/configuration.test.js`       | Prueba JSON Schema, migraciones y rechazo de configuraciones inválidas.                                          |
+| `tests/point-status-client.test.js` | Prueba el fallback síncrono y la activación diferida del Worker.                                                 |
+| `e2e/fake-google-maps.js`           | Simula los contratos de Map, Polygon, Rectangle, MVCArray y AdvancedMarkerElement sin utilizar una API key real. |
+| `e2e/app.spec.js`                   | Prueba en navegador el arranque, datos, ayuda, limpieza y movimiento/redimensionamiento de polígonos.            |
 
 Archivos JavaScript que ya existían y fueron actualizados:
 

@@ -58,21 +58,25 @@ se validan con Playwright.
 
 ## Pruebas E2E
 
-`e2e/app.spec.js` comprueba cuatro flujos:
+`e2e/app.spec.js` comprueba cinco flujos:
 
 1. arranque completo, contenido principal y ausencia de errores de página;
 2. apertura de los diálogos de API, datos y ayuda, con WKT predeterminado;
 3. generación desde la interfaz de una configuración JSON versión 2 válida;
-4. creación de un punto con un mapa simulado, cancelación de la limpieza y
+4. movimiento y redimensionamiento de un polígono conservando un
+   `MVCArray<LatLng>` renderizable y coordenadas correctas;
+5. creación de un punto con un mapa simulado, cancelación de la limpieza y
    eliminación confirmada del marcador y de su estado en la interfaz.
 
 `app.js` agrega `data-app-ready="true"` al elemento `html` después de terminar el
 bootstrap. Playwright espera esa señal antes de interactuar para evitar carreras
 entre la llegada del HTML y la activación de JavaScript.
 
-Las pruebas automáticas no almacenan ni utilizan una API key real. El flujo de
-limpieza sustituye la carga externa por una implementación mínima de Map y
-AdvancedMarkerElement; así valida el marcador sin llamar servicios de Google.
+Las pruebas automáticas no almacenan ni utilizan una API key real.
+`e2e/fake-google-maps.js` sustituye la carga externa por contratos estrictos de
+Map, Polygon, Rectangle, LatLng, LatLngBounds, MVCArray y
+AdvancedMarkerElement. Así valida tanto el tipo de cada vértice como los
+marcadores sin llamar servicios de Google.
 Antes de publicar un cambio en dibujo o marcadores se debe comprobar manualmente:
 
 - conexión con una key restringida al dominio de prueba;

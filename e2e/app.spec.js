@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { installFakeGoogleMaps } from "./fake-google-maps.js";
 
 async function waitForApplication(page) {
   await page.goto("/");
@@ -6,120 +7,7 @@ async function waitForApplication(page) {
 }
 
 async function connectFakeMap(page) {
-  await page.addInitScript(() => {
-    localStorage.setItem("geocanvas-google-maps-key", "test-key");
-  });
-  await page.route("https://maps.googleapis.com/maps/api/js?**", async (route) => {
-    const requestUrl = new URL(route.request().url());
-    const callbackName = requestUrl.searchParams.get("callback");
-    await route.fulfill({
-      contentType: "application/javascript",
-      body: `
-        class FakeEventSource {
-          constructor() {
-            this.listeners = new Map();
-          }
-
-          addListener(eventName, callback) {
-            const listeners = this.listeners.get(eventName) ?? [];
-            listeners.push(callback);
-            this.listeners.set(eventName, listeners);
-            return {
-              remove: () => {
-                this.listeners.set(
-                  eventName,
-                  (this.listeners.get(eventName) ?? []).filter(
-                    (listener) => listener !== callback,
-                  ),
-                );
-              },
-            };
-          }
-
-          emit(eventName, event) {
-            (this.listeners.get(eventName) ?? []).forEach((listener) =>
-              listener(event),
-            );
-          }
-        }
-
-        class FakeMap extends FakeEventSource {
-          constructor(element, options) {
-            super();
-            this.element = element;
-            this.center = options.center;
-            this.zoom = options.zoom;
-            this.options = options;
-            window.__fakeMap = this;
-          }
-
-          setOptions(options) {
-            Object.assign(this.options, options);
-          }
-
-          getCenter() {
-            return this.center;
-          }
-
-          getZoom() {
-            return this.zoom;
-          }
-
-          setCenter(center) {
-            this.center = center;
-          }
-
-          setZoom(zoom) {
-            this.zoom = zoom;
-          }
-
-          panTo(center) {
-            this.center = center;
-          }
-
-          fitBounds() {}
-        }
-
-        class FakeInfoWindow {
-          close() {}
-          open() {}
-          setContent() {}
-        }
-
-        class FakeAdvancedMarkerElement extends HTMLElement {
-          constructor(options = {}) {
-            super();
-            this.map = options.map;
-            this.position = options.position;
-            this.title = options.title;
-            this.zIndex = options.zIndex;
-            this.mapListeners = new FakeEventSource();
-            window.__lastFakeMarker = this;
-          }
-
-          addListener(eventName, callback) {
-            return this.mapListeners.addListener(eventName, callback);
-          }
-        }
-
-        customElements.define(
-          "fake-advanced-marker",
-          FakeAdvancedMarkerElement,
-        );
-
-        window.google = {
-          maps: {
-            CollisionBehavior: { REQUIRED: "required" },
-            importLibrary: async (library) =>
-              library === "maps"
-                ? { Map: FakeMap, InfoWindow: FakeInfoWindow }
-                : { AdvancedMarkerElement: FakeAdvancedMarkerElement },
-          },
-        };
-        window[${JSON.stringify(callbackName)}]();
-      `,
-    });
-  });
+  await installFakeGoogleMaps(page);
   await waitForApplication(page);
   await expect(page.getByText("Google Maps conectado")).toBeVisible();
 }
@@ -179,6 +67,61 @@ test("genera una configuración válida desde la interfaz", async ({ page }) => 
     zones: [],
     points: [],
   });
+});
+
+test("mantiene visible el polígono al mover su recuadro", async ({ page }) => {
+  await connectFakeMap(page);
+
+  await page.getByRole("button", { name: "Datos" }).click();
+  await page
+    .locator("#zonesDataInput")
+    .fill(
+      "POLYGON ((-99.14 19.43, -99.13 19.43, -99.13 19.44, -99.14 19.44, -99.14 19.43))",
+    );
+  await page.getByRole("button", { name: "Cargar listas" }).click();
+
+  await expect(page.locator("#shapeCount")).toHaveText("1");
+  await page.locator("#shapesList").getByText("Polígono 1", { exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => globalThis.__lastFakePolygon.isRenderable()))
+    .toBe(true);
+
+  await page.evaluate(() => {
+    globalThis.__lastFakeRectangle.simulateBoundsChange({
+      north: 19.46,
+      south: 19.45,
+      east: -99.11,
+      west: -99.12,
+    });
+  });
+
+  await expect
+    .poll(() => page.evaluate(() => globalThis.__lastFakePolygon.isRenderable()))
+    .toBe(true);
+
+  const movedCoordinates = await page.evaluate(() =>
+    globalThis.__lastFakePolygon
+      .getPath()
+      .getArray()
+      .map((point) => [point.lat(), point.lng()]),
+  );
+  expect(movedCoordinates[0][0]).toBeCloseTo(19.45);
+  expect(movedCoordinates[0][1]).toBeCloseTo(-99.12);
+  expect(movedCoordinates[2][0]).toBeCloseTo(19.46);
+  expect(movedCoordinates[2][1]).toBeCloseTo(-99.11);
+
+  await page.evaluate(() => {
+    globalThis.__lastFakeRectangle.simulateBoundsChange({
+      north: 19.47,
+      south: 19.45,
+      east: -99.09,
+      west: -99.12,
+    });
+  });
+
+  await expect
+    .poll(() => page.evaluate(() => globalThis.__lastFakePolygon.isRenderable()))
+    .toBe(true);
 });
 
 test("limpia puntos usando la confirmación integrada", async ({ page }) => {

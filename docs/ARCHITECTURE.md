@@ -75,6 +75,12 @@ Esta estrategia evita acumular errores de punto flotante y depender de la
 identidad o mutabilidad de los objetos `LatLngBounds` de Google Maps durante un
 arrastre.
 
+El path obtenido con `Polygon.getPath()` es un `MVCArray<LatLng>`. Por ello,
+antes de llamar `setAt()` o `push()`, cada coordenada transformada se convierte
+explícitamente con `new google.maps.LatLng(...)`. Los objetos literales
+`{ lat, lng }` solo se entregan a métodos cuyo contrato declara esa conversión,
+como el constructor de `Polygon` o `setPath()`.
+
 ## Cálculo en Web Worker
 
 `src/point-status-client.js` calcula la complejidad como el número de puntos por
@@ -127,6 +133,7 @@ modernización:
 | `tests/formats.test.js`             | WKT y GeoJSON                                                     |
 | `tests/configuration.test.js`       | JSON Schema y migraciones                                         |
 | `tests/point-status-client.test.js` | Ruta síncrona y Worker diferido                                   |
+| `e2e/fake-google-maps.js`           | Contratos simulados de overlays, bounds, paths y marcadores       |
 | `e2e/app.spec.js`                   | Arranque y flujos principales en navegador                        |
 
 ## Build y publicación
