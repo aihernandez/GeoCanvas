@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Dibuja polígonos, círculos y puntos en Google Maps y copia sus coordenadas como WKT o GeoJSON."
+    />
+    <title>GeoCanvas — Editor de geometrías</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="GeoCanvas inicio">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </span>
+          <span>
+            <strong>GeoCanvas</strong>
+            <small>Shape studio</small>
+          </span>
+        </a>
+
+        <div class="topbar-center" aria-label="Estado de la sesión">
+          <span class="status-dot" id="apiStatusDot"></span>
+          <span id="apiStatusText">Google Maps no conectado</span>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="button button-ghost" id="helpButton" type="button">
+            <i data-lucide="circle-help"></i>
+            <span>Ayuda</span>
+          </button>
+          <button class="button button-dark" id="apiButton" type="button">
+            <i data-lucide="key-round"></i>
+            <span>Configurar API</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="map-stage" aria-label="Editor de mapa">
+          <div id="map" class="map-canvas"></div>
+
+          <div class="map-placeholder" id="mapPlaceholder">
+            <div class="placeholder-grid"></div>
+            <div class="placeholder-orbit orbit-one"></div>
+            <div class="placeholder-orbit orbit-two"></div>
+            <div class="placeholder-card">
+              <span class="eyebrow">Lienzo listo</span>
+              <h1>Conecta tu mapa</h1>
+              <p>
+                Agrega una clave de Google Maps para empezar a dibujar y
+                exportar geometrías.
+              </p>
+              <button class="button button-primary" id="placeholderApiButton" type="button">
+                <i data-lucide="plug-zap"></i>
+                Conectar Google Maps
+              </button>
+            </div>
+          </div>
+
+          <nav class="drawing-toolbar" aria-label="Herramientas de dibujo">
+            <button
+              class="tool-button active"
+              type="button"
+              data-mode="select"
+              data-tooltip="Seleccionar"
+              aria-label="Seleccionar y editar geometrías"
+            >
+              <i data-lucide="mouse-pointer-2"></i>
+            </button>
+            <span class="tool-divider"></span>
+            <button
+              class="tool-button"
+              type="button"
+              data-mode="polygon"
+              data-tooltip="Polígono"
+              aria-label="Dibujar polígono"
+            >
+              <i data-lucide="pentagon"></i>
+            </button>
+            <button
+              class="tool-button"
+              type="button"
+              data-mode="circle"
+              data-tooltip="Círculo"
+              aria-label="Dibujar círculo"
+            >
+              <i data-lucide="circle"></i>
+            </button>
+            <button
+              class="tool-button"
+              type="button"
+              data-mode="point"
+              data-tooltip="Punto"
+              aria-label="Agregar puntos"
+            >
+              <i data-lucide="map-pin-plus"></i>
+            </button>
+          </nav>
+
+          <div class="map-actions">
+            <button class="map-action" id="locateButton" type="button" aria-label="Ir a mi ubicación" data-tooltip="Mi ubicación">
+              <i data-lucide="locate-fixed"></i>
+            </button>
+            <button class="map-action" id="fitButton" type="button" aria-label="Ajustar a objetos" data-tooltip="Ver todo">
+              <i data-lucide="scan"></i>
+            </button>
+          </div>
+
+          <div class="draw-instruction" id="drawInstruction" role="status">
+            <i data-lucide="mouse-pointer-click"></i>
+            <span id="drawInstructionText">Selecciona una geometría para editarla</span>
+            <kbd id="instructionKey">Esc</kbd>
+          </div>
+
+          <div class="map-summary" aria-live="polite">
+            <span><strong id="shapeCount">0</strong> geometrías</span>
+            <span class="summary-separator"></span>
+            <span><strong id="pointCount">0</strong> puntos</span>
+          </div>
+        </section>
+
+        <aside class="inspector">
+          <div class="inspector-header">
+            <div>
+              <span class="eyebrow">Inspector</span>
+              <h2>Datos del mapa</h2>
+            </div>
+            <button class="icon-button danger-subtle" id="clearAllButton" type="button" aria-label="Eliminar todo" data-tooltip="Limpiar mapa">
+              <i data-lucide="trash-2"></i>
+            </button>
+          </div>
+
+          <div class="segment-tabs" role="tablist" aria-label="Tipo de elemento">
+            <button class="segment-tab active" type="button" data-panel="shapesPanel" role="tab">
+              Geometrías
+              <span id="shapeBadge">0</span>
+            </button>
+            <button class="segment-tab" type="button" data-panel="pointsPanel" role="tab">
+              Puntos
+              <span id="pointBadge">0</span>
+            </button>
+          </div>
+
+          <div class="inspector-panels">
+            <section class="inspector-panel active" id="shapesPanel" role="tabpanel">
+              <div class="section-heading">
+                <div>
+                  <h3>Capas dibujadas</h3>
+                  <p>Selecciona una para inspeccionarla.</p>
+                </div>
+              </div>
+
+              <div class="empty-state compact" id="shapesEmpty">
+                <span class="empty-icon"><i data-lucide="shapes"></i></span>
+                <h4>Aún no hay geometrías</h4>
+                <p>Usa las herramientas del mapa para dibujar un polígono o círculo.</p>
+              </div>
+              <div class="item-list" id="shapesList"></div>
+
+              <div class="export-card is-disabled" id="shapeExportCard">
+                <div class="export-title-row">
+                  <div>
+                    <span class="eyebrow">Coordenadas</span>
+                    <h3 id="selectedShapeTitle">Selecciona una geometría</h3>
+                  </div>
+                  <span class="type-pill" id="selectedShapeType">—</span>
+                </div>
+
+                <div class="format-tabs" role="tablist" aria-label="Formato de exportación de geometría">
+                  <button class="format-tab active" type="button" data-shape-format="wkt">WKT</button>
+                  <button class="format-tab" type="button" data-shape-format="geojson">GeoJSON</button>
+                </div>
+
+                <div class="code-field">
+                  <textarea
+                    id="shapeOutput"
+                    readonly
+                    spellcheck="false"
+                    aria-label="Coordenadas de la geometría seleccionada"
+                    placeholder="La geometría seleccionada aparecerá aquí…"
+                  ></textarea>
+                  <button class="copy-button" id="copyShapeButton" type="button">
+                    <i data-lucide="copy"></i>
+                    Copiar
+                  </button>
+                </div>
+
+                <div class="metadata-grid">
+                  <div>
+                    <span>Vértices</span>
+                    <strong id="shapeVertexCount">—</strong>
+                  </div>
+                  <div>
+                    <span id="shapeMetricLabel">Área aprox.</span>
+                    <strong id="shapeMetricValue">—</strong>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="inspector-panel" id="pointsPanel" role="tabpanel">
+              <div class="section-heading">
+                <div>
+                  <h3>Lista de puntos</h3>
+                  <p>Los puntos se pueden arrastrar y eliminar.</p>
+                </div>
+                <button class="small-button" id="copyAllPointsButton" type="button" disabled>
+                  <i data-lucide="copy"></i>
+                  Copiar lista
+                </button>
+              </div>
+
+              <div class="empty-state compact" id="pointsEmpty">
+                <span class="empty-icon coral"><i data-lucide="map-pin"></i></span>
+                <h4>Agrega tu primer punto</h4>
+                <p>Activa la herramienta de punto y haz clic en cualquier lugar del mapa.</p>
+              </div>
+              <div class="item-list points-list" id="pointsList"></div>
+
+              <div class="export-card points-export is-disabled" id="pointsExportCard">
+                <div class="export-title-row">
+                  <div>
+                    <span class="eyebrow">Colección</span>
+                    <h3>Todos los puntos</h3>
+                  </div>
+                </div>
+                <div class="format-tabs" role="tablist" aria-label="Formato de exportación de puntos">
+                  <button class="format-tab active" type="button" data-points-format="coordinates">Lista</button>
+                  <button class="format-tab" type="button" data-points-format="wkt">WKT</button>
+                  <button class="format-tab" type="button" data-points-format="geojson">GeoJSON</button>
+                </div>
+                <div class="code-field">
+                  <textarea
+                    id="pointsOutput"
+                    readonly
+                    spellcheck="false"
+                    aria-label="Lista de coordenadas de puntos"
+                    placeholder="Tus puntos aparecerán aquí…"
+                  ></textarea>
+                  <button class="copy-button" id="copyPointsOutputButton" type="button">
+                    <i data-lucide="copy"></i>
+                    Copiar
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="apiModal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+        <button class="modal-close" id="closeApiModal" type="button" aria-label="Cerrar">
+          <i data-lucide="x"></i>
+        </button>
+        <span class="modal-icon"><i data-lucide="key-round"></i></span>
+        <span class="eyebrow">Configuración</span>
+        <h2 id="apiModalTitle">Conecta Google Maps</h2>
+        <p>
+          Ingresa una clave con <strong>Maps JavaScript API</strong> habilitada.
+          La clave se usa únicamente en tu navegador.
+        </p>
+        <label class="field-label" for="apiKeyInput">Google Maps API key</label>
+        <div class="input-with-icon">
+          <i data-lucide="key"></i>
+          <input id="apiKeyInput" type="password" autocomplete="off" placeholder="AIza…" />
+          <button id="toggleKeyVisibility" type="button" aria-label="Mostrar u ocultar clave">
+            <i data-lucide="eye"></i>
+          </button>
+        </div>
+        <label class="checkbox-row">
+          <input id="rememberKey" type="checkbox" />
+          <span>
+            <strong>Recordar en este navegador</strong>
+            <small>Se guardará en el almacenamiento local de este dispositivo.</small>
+          </span>
+        </label>
+        <div class="modal-note">
+          <i data-lucide="shield-check"></i>
+          <span>Por seguridad, restringe la clave a los dominios donde publicarás esta página.</span>
+        </div>
+        <div class="modal-actions">
+          <button class="button button-ghost" id="cancelApiButton" type="button">Cancelar</button>
+          <button class="button button-primary" id="connectApiButton" type="button">
+            <span>Conectar mapa</span>
+            <i data-lucide="arrow-right"></i>
+          </button>
+        </div>
+        <p class="form-error" id="apiError" role="alert"></p>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="helpModal" hidden>
+      <section class="modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+        <button class="modal-close" id="closeHelpModal" type="button" aria-label="Cerrar">
+          <i data-lucide="x"></i>
+        </button>
+        <span class="eyebrow">Guía rápida</span>
+        <h2 id="helpModalTitle">Dibuja, inspecciona y copia</h2>
+        <div class="help-steps">
+          <article>
+            <span>01</span>
+            <div>
+              <strong>Elige una herramienta</strong>
+              <p>Polígono, círculo o punto desde la barra flotante.</p>
+            </div>
+          </article>
+          <article>
+            <span>02</span>
+            <div>
+              <strong>Dibuja sobre el mapa</strong>
+              <p>Finaliza polígonos con doble clic o Enter. Cierra con Escape.</p>
+            </div>
+          </article>
+          <article>
+            <span>03</span>
+            <div>
+              <strong>Copia el formato que necesitas</strong>
+              <p>Alterna entre WKT, GeoJSON o una lista simple de coordenadas.</p>
+            </div>
+          </article>
+        </div>
+        <button class="button button-dark button-full" id="helpDoneButton" type="button">Entendido</button>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <i data-lucide="check"></i>
+      <span id="toastText">Copiado al portapapeles</span>
+    </div>
+
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

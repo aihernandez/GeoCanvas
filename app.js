@@ -1,0 +1,1056 @@
+const state = {
+  map: null,
+  AdvancedMarkerElement: null,
+  mode: "select",
+  shapes: [],
+  points: [],
+  selectedShapeId: null,
+  shapeFormat: "wkt",
+  pointsFormat: "coordinates",
+  polygonDraft: null,
+  polygonVertices: [],
+  circleDraft: null,
+  circleCenter: null,
+  listeners: [],
+  toastTimer: null,
+  idCounter: 1,
+};
+
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+const ROUND_DIGITS = 6;
+const CIRCLE_SEGMENTS = 72;
+
+function refreshIcons() {
+  if (window.lucide) {
+    window.lucide.createIcons({
+      attrs: { "aria-hidden": "true" },
+    });
+  }
+}
+
+function showToast(message, icon = "check") {
+  const toast = $("#toast");
+  $("#toastText").textContent = message;
+  toast.querySelector("i, svg")?.remove();
+  const iconNode = document.createElement("i");
+  iconNode.setAttribute("data-lucide", icon);
+  toast.prepend(iconNode);
+  refreshIcons();
+  toast.classList.add("show");
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
+}
+
+function openModal(modal) {
+  modal.hidden = false;
+  document.body.style.overflow = "hidden";
+  requestAnimationFrame(() => modal.querySelector("input, button")?.focus());
+}
+
+function closeModal(modal) {
+  modal.hidden = true;
+  document.body.style.overflow = "";
+}
+
+function roundCoordinate(value) {
+  return Number(Number(value).toFixed(ROUND_DIGITS));
+}
+
+function formatCoordinate(value) {
+  return Number(value).toFixed(ROUND_DIGITS);
+}
+
+function latLngLiteral(position) {
+  if (!position) return { lat: 0, lng: 0 };
+  const lat = typeof position.lat === "function" ? position.lat() : position.lat;
+  const lng = typeof position.lng === "function" ? position.lng() : position.lng;
+  return { lat: Number(lat), lng: Number(lng) };
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+async function copyText(text, successMessage = "Copiado al portapapeles") {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    textarea.remove();
+  }
+  showToast(successMessage);
+}
+
+function setApiStatus(connected, text) {
+  $("#apiStatusDot").classList.toggle("connected", connected);
+  $("#apiStatusText").textContent = text;
+  $("#apiButton span").textContent = connected ? "Cambiar API" : "Configurar API";
+}
+
+function setMode(mode) {
+  if (!state.map && mode !== "select") {
+    openModal($("#apiModal"));
+    return;
+  }
+
+  cancelDraft();
+  state.mode = mode;
+  $$(".tool-button").forEach((button) => {
+    button.classList.toggle("active", button.dataset.mode === mode);
+  });
+
+  const instructions = {
+    select: ["Selecciona una geometría para editarla", "Esc"],
+    polygon: ["Haz clic para agregar vértices · doble clic o Enter para terminar", "Esc"],
+    circle: ["Haz clic en el centro y después en el borde", "Esc"],
+    point: ["Haz clic en el mapa para agregar puntos", "Esc"],
+  };
+  const [text, key] = instructions[mode];
+  $("#drawInstructionText").textContent = text;
+  $("#instructionKey").textContent = key;
+
+  if (state.map) {
+    state.map.setOptions({
+      draggableCursor: mode === "select" ? null : "crosshair",
+      disableDoubleClickZoom: mode === "polygon",
+    });
+  }
+
+  if (mode !== "select") {
+    selectShape(null);
+  }
+}
+
+function cancelDraft() {
+  if (state.polygonDraft) {
+    state.polygonDraft.setMap(null);
+  }
+  if (state.circleDraft) {
+    state.circleDraft.setMap(null);
+  }
+  state.polygonDraft = null;
+  state.polygonVertices = [];
+  state.circleDraft = null;
+  state.circleCenter = null;
+}
+
+function attachMapInteractions() {
+  state.listeners.push(
+    state.map.addListener("click", (event) => {
+      if (!event.latLng) return;
+      if (state.mode === "polygon") {
+        handlePolygonClick(event.latLng);
+      } else if (state.mode === "circle") {
+        handleCircleClick(event.latLng);
+      } else if (state.mode === "point") {
+        addPoint(latLngLiteral(event.latLng));
+      } else {
+        selectShape(null);
+      }
+    }),
+    state.map.addListener("mousemove", (event) => {
+      if (!event.latLng) return;
+      if (state.mode === "polygon" && state.polygonDraft) {
+        state.polygonDraft.setPath([...state.polygonVertices, event.latLng]);
+      }
+      if (state.mode === "circle" && state.circleDraft && state.circleCenter) {
+        state.circleDraft.setRadius(
+          distanceMeters(state.circleCenter, latLngLiteral(event.latLng)),
+        );
+      }
+    }),
+    state.map.addListener("dblclick", () => {
+      if (state.mode === "polygon") {
+        window.setTimeout(finishPolygon, 0);
+      }
+    }),
+  );
+}
+
+function handlePolygonClick(latLng) {
+  const point = latLngLiteral(latLng);
+  state.polygonVertices.push(point);
+
+  if (!state.polygonDraft) {
+    state.polygonDraft = new google.maps.Polygon({
+      map: state.map,
+      path: state.polygonVertices,
+      clickable: false,
+      strokeColor: "#157a5b",
+      strokeOpacity: 1,
+      strokeWeight: 2,
+      fillColor: "#68d7ad",
+      fillOpacity: 0.2,
+      zIndex: 50,
+    });
+  } else {
+    state.polygonDraft.setPath(state.polygonVertices);
+  }
+}
+
+function collapseConsecutiveVertices(vertices) {
+  return vertices.filter((vertex, index) => {
+    if (index === 0) return true;
+    const previous = vertices[index - 1];
+    return (
+      Math.abs(vertex.lat - previous.lat) > 1e-8 ||
+      Math.abs(vertex.lng - previous.lng) > 1e-8
+    );
+  });
+}
+
+function finishPolygon() {
+  const vertices = collapseConsecutiveVertices(state.polygonVertices);
+  if (vertices.length < 3) {
+    showToast("Agrega al menos 3 vértices", "triangle-alert");
+    return;
+  }
+
+  state.polygonDraft?.setMap(null);
+  const overlay = new google.maps.Polygon({
+    map: state.map,
+    paths: vertices,
+    strokeColor: "#157a5b",
+    strokeOpacity: 1,
+    strokeWeight: 2,
+    fillColor: "#68d7ad",
+    fillOpacity: 0.28,
+    editable: false,
+    draggable: false,
+    zIndex: 20,
+  });
+
+  state.polygonDraft = null;
+  state.polygonVertices = [];
+  addShape("polygon", overlay);
+  setMode("select");
+}
+
+function handleCircleClick(latLng) {
+  const point = latLngLiteral(latLng);
+  if (!state.circleCenter) {
+    state.circleCenter = point;
+    state.circleDraft = new google.maps.Circle({
+      map: state.map,
+      center: point,
+      radius: 1,
+      clickable: false,
+      strokeColor: "#4a72ff",
+      strokeOpacity: 1,
+      strokeWeight: 2,
+      fillColor: "#8099ff",
+      fillOpacity: 0.2,
+      zIndex: 50,
+    });
+    $("#drawInstructionText").textContent = "Mueve el cursor y haz clic para definir el radio";
+    return;
+  }
+
+  const radius = Math.max(1, distanceMeters(state.circleCenter, point));
+  state.circleDraft?.setMap(null);
+  const overlay = new google.maps.Circle({
+    map: state.map,
+    center: state.circleCenter,
+    radius,
+    strokeColor: "#4a72ff",
+    strokeOpacity: 1,
+    strokeWeight: 2,
+    fillColor: "#8099ff",
+    fillOpacity: 0.25,
+    editable: false,
+    draggable: false,
+    zIndex: 20,
+  });
+
+  state.circleDraft = null;
+  state.circleCenter = null;
+  addShape("circle", overlay);
+  setMode("select");
+}
+
+function addShape(type, overlay) {
+  const count = state.shapes.filter((shape) => shape.type === type).length + 1;
+  const shape = {
+    id: `shape-${state.idCounter++}`,
+    type,
+    name: type === "polygon" ? `Polígono ${count}` : `Círculo ${count}`,
+    overlay,
+    eventHandles: [],
+  };
+  state.shapes.push(shape);
+
+  shape.eventHandles.push(
+    overlay.addListener("click", () => {
+      if (state.mode === "select") selectShape(shape.id);
+    }),
+  );
+
+  if (type === "polygon") {
+    const path = overlay.getPath();
+    ["set_at", "insert_at", "remove_at"].forEach((eventName) => {
+      shape.eventHandles.push(
+        path.addListener(eventName, () => {
+          if (state.selectedShapeId === shape.id) updateShapeExport();
+          renderShapesList();
+        }),
+      );
+    });
+    shape.eventHandles.push(
+      overlay.addListener("dragend", () => {
+        updateShapeExport();
+        renderShapesList();
+      }),
+    );
+  } else {
+    ["center_changed", "radius_changed"].forEach((eventName) => {
+      shape.eventHandles.push(
+        overlay.addListener(eventName, () => {
+          if (state.selectedShapeId === shape.id) updateShapeExport();
+          renderShapesList();
+        }),
+      );
+    });
+  }
+
+  selectShape(shape.id);
+  renderAll();
+}
+
+function selectShape(id) {
+  state.selectedShapeId = id;
+  state.shapes.forEach((shape) => {
+    const selected = shape.id === id;
+    shape.overlay.setEditable(selected);
+    shape.overlay.setDraggable(selected);
+    if (shape.type === "polygon") {
+      shape.overlay.setOptions({
+        strokeWeight: selected ? 3 : 2,
+        fillOpacity: selected ? 0.34 : 0.28,
+        zIndex: selected ? 30 : 20,
+      });
+    } else {
+      shape.overlay.setOptions({
+        strokeWeight: selected ? 3 : 2,
+        fillOpacity: selected ? 0.31 : 0.25,
+        zIndex: selected ? 30 : 20,
+      });
+    }
+  });
+  renderShapesList();
+  updateShapeExport();
+}
+
+function deleteShape(id) {
+  const index = state.shapes.findIndex((shape) => shape.id === id);
+  if (index < 0) return;
+  const [shape] = state.shapes.splice(index, 1);
+  shape.eventHandles.forEach((listener) => listener.remove());
+  shape.overlay.setMap(null);
+  if (state.selectedShapeId === id) {
+    state.selectedShapeId = state.shapes.at(-1)?.id ?? null;
+  }
+  selectShape(state.selectedShapeId);
+  renderAll();
+  showToast("Geometría eliminada", "trash-2");
+}
+
+function shapeSummary(shape) {
+  if (shape.type === "polygon") {
+    const path = getPolygonCoordinates(shape.overlay);
+    return `${path.length} vértices`;
+  }
+  return `Radio ${formatDistance(shape.overlay.getRadius())}`;
+}
+
+function renderShapesList() {
+  const list = $("#shapesList");
+  $("#shapesEmpty").hidden = state.shapes.length > 0;
+  list.innerHTML = state.shapes
+    .map(
+      (shape) => `
+        <article class="list-item ${shape.id === state.selectedShapeId ? "selected" : ""}" data-shape-id="${shape.id}">
+          <span class="item-symbol ${shape.type}">
+            <i data-lucide="${shape.type === "polygon" ? "pentagon" : "circle"}"></i>
+          </span>
+          <span class="item-copy">
+            <strong>${escapeHtml(shape.name)}</strong>
+            <small>${escapeHtml(shapeSummary(shape))}</small>
+          </span>
+          <span class="item-actions">
+            <button class="item-action" type="button" data-center-shape="${shape.id}" aria-label="Centrar ${escapeHtml(shape.name)}" title="Centrar">
+              <i data-lucide="focus"></i>
+            </button>
+            <button class="item-action delete" type="button" data-delete-shape="${shape.id}" aria-label="Eliminar ${escapeHtml(shape.name)}" title="Eliminar">
+              <i data-lucide="trash-2"></i>
+            </button>
+          </span>
+        </article>
+      `,
+    )
+    .join("");
+
+  list.querySelectorAll("[data-shape-id]").forEach((item) => {
+    item.addEventListener("click", () => selectShape(item.dataset.shapeId));
+  });
+  list.querySelectorAll("[data-center-shape]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      focusShape(button.dataset.centerShape);
+    });
+  });
+  list.querySelectorAll("[data-delete-shape]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteShape(button.dataset.deleteShape);
+    });
+  });
+  refreshIcons();
+}
+
+function focusShape(id) {
+  const shape = state.shapes.find((item) => item.id === id);
+  if (!shape || !state.map) return;
+  selectShape(id);
+  if (shape.type === "circle") {
+    state.map.fitBounds(shape.overlay.getBounds(), 80);
+    return;
+  }
+  const bounds = new google.maps.LatLngBounds();
+  shape.overlay.getPath().forEach((vertex) => bounds.extend(vertex));
+  state.map.fitBounds(bounds, 80);
+}
+
+function getPolygonCoordinates(overlay) {
+  return overlay
+    .getPath()
+    .getArray()
+    .map((position) => latLngLiteral(position));
+}
+
+function circleCoordinates(center, radius, segments = CIRCLE_SEGMENTS) {
+  const earthRadius = 6378137;
+  const angularDistance = radius / earthRadius;
+  const lat1 = (center.lat * Math.PI) / 180;
+  const lng1 = (center.lng * Math.PI) / 180;
+  const points = [];
+
+  for (let index = 0; index < segments; index += 1) {
+    const bearing = (index / segments) * Math.PI * 2;
+    const lat2 = Math.asin(
+      Math.sin(lat1) * Math.cos(angularDistance) +
+        Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing),
+    );
+    const lng2 =
+      lng1 +
+      Math.atan2(
+        Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1),
+        Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2),
+      );
+    points.push({ lat: (lat2 * 180) / Math.PI, lng: (lng2 * 180) / Math.PI });
+  }
+  return points;
+}
+
+function closedCoordinates(points) {
+  if (!points.length) return [];
+  return [...points, points[0]];
+}
+
+function coordinatesToWktPolygon(points) {
+  const coordinates = closedCoordinates(points)
+    .map(({ lat, lng }) => `${formatCoordinate(lng)} ${formatCoordinate(lat)}`)
+    .join(", ");
+  return `POLYGON ((${coordinates}))`;
+}
+
+function shapeToWkt(shape) {
+  const points =
+    shape.type === "polygon"
+      ? getPolygonCoordinates(shape.overlay)
+      : circleCoordinates(latLngLiteral(shape.overlay.getCenter()), shape.overlay.getRadius());
+  return coordinatesToWktPolygon(points);
+}
+
+function shapeToGeoJson(shape) {
+  const points =
+    shape.type === "polygon"
+      ? getPolygonCoordinates(shape.overlay)
+      : circleCoordinates(latLngLiteral(shape.overlay.getCenter()), shape.overlay.getRadius());
+  const properties = {
+    name: shape.name,
+    shape: shape.type === "polygon" ? "Polygon" : "Circle",
+  };
+
+  if (shape.type === "circle") {
+    const center = latLngLiteral(shape.overlay.getCenter());
+    properties.center = [roundCoordinate(center.lng), roundCoordinate(center.lat)];
+    properties.radiusMeters = roundCoordinate(shape.overlay.getRadius());
+    properties.note = `Círculo aproximado con ${CIRCLE_SEGMENTS} segmentos`;
+  }
+
+  return JSON.stringify(
+    {
+      type: "Feature",
+      properties,
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          closedCoordinates(points).map(({ lat, lng }) => [
+            roundCoordinate(lng),
+            roundCoordinate(lat),
+          ]),
+        ],
+      },
+    },
+    null,
+    2,
+  );
+}
+
+function updateShapeExport() {
+  const shape = state.shapes.find((item) => item.id === state.selectedShapeId);
+  const card = $("#shapeExportCard");
+  card.classList.toggle("is-disabled", !shape);
+
+  if (!shape) {
+    $("#selectedShapeTitle").textContent = "Selecciona una geometría";
+    $("#selectedShapeType").textContent = "—";
+    $("#shapeOutput").value = "";
+    $("#shapeVertexCount").textContent = "—";
+    $("#shapeMetricLabel").textContent = "Área aprox.";
+    $("#shapeMetricValue").textContent = "—";
+    return;
+  }
+
+  $("#selectedShapeTitle").textContent = shape.name;
+  $("#selectedShapeType").textContent = shape.type === "polygon" ? "Polígono" : "Círculo";
+  $("#shapeOutput").value =
+    state.shapeFormat === "wkt" ? shapeToWkt(shape) : shapeToGeoJson(shape);
+
+  if (shape.type === "polygon") {
+    const coordinates = getPolygonCoordinates(shape.overlay);
+    $("#shapeVertexCount").textContent = coordinates.length;
+    $("#shapeMetricLabel").textContent = "Área aprox.";
+    $("#shapeMetricValue").textContent = formatArea(polygonAreaSquareMeters(coordinates));
+  } else {
+    $("#shapeVertexCount").textContent = CIRCLE_SEGMENTS;
+    $("#shapeMetricLabel").textContent = "Radio";
+    $("#shapeMetricValue").textContent = formatDistance(shape.overlay.getRadius());
+  }
+}
+
+function createPinElement(index) {
+  const pin = document.createElement("div");
+  pin.className = "custom-pin";
+  const label = document.createElement("span");
+  label.textContent = index;
+  pin.appendChild(label);
+  return pin;
+}
+
+function addPoint(position) {
+  const index = state.points.length + 1;
+  const marker = new state.AdvancedMarkerElement({
+    map: state.map,
+    position,
+    title: `Punto ${index}`,
+    gmpDraggable: true,
+  });
+  marker.append(createPinElement(index));
+
+  const point = {
+    id: `point-${state.idCounter++}`,
+    name: `Punto ${index}`,
+    marker,
+    dragHandler: null,
+  };
+  point.dragHandler = marker.addListener("dragend", () => renderPoints());
+  state.points.push(point);
+  renderAll();
+}
+
+function deletePoint(id) {
+  const index = state.points.findIndex((point) => point.id === id);
+  if (index < 0) return;
+  const [point] = state.points.splice(index, 1);
+  point.dragHandler?.remove();
+  point.marker.map = null;
+  renumberPoints();
+  renderAll();
+  showToast("Punto eliminado", "trash-2");
+}
+
+function renumberPoints() {
+  state.points.forEach((point, index) => {
+    point.name = `Punto ${index + 1}`;
+    point.marker.title = point.name;
+    const label = point.marker.querySelector(".custom-pin span");
+    if (label) label.textContent = index + 1;
+  });
+}
+
+function renderPoints() {
+  const list = $("#pointsList");
+  $("#pointsEmpty").hidden = state.points.length > 0;
+  $("#copyAllPointsButton").disabled = state.points.length === 0;
+  $("#pointsExportCard").classList.toggle("is-disabled", state.points.length === 0);
+
+  list.innerHTML = state.points
+    .map((point) => {
+      const position = latLngLiteral(point.marker.position);
+      return `
+        <article class="list-item" data-point-id="${point.id}">
+          <span class="item-symbol point"><i data-lucide="map-pin"></i></span>
+          <span class="item-copy">
+            <strong>${escapeHtml(point.name)}</strong>
+            <small>${formatCoordinate(position.lat)}, ${formatCoordinate(position.lng)}</small>
+          </span>
+          <span class="item-actions">
+            <button class="item-action" type="button" data-copy-point="${point.id}" aria-label="Copiar ${escapeHtml(point.name)}" title="Copiar">
+              <i data-lucide="copy"></i>
+            </button>
+            <button class="item-action delete" type="button" data-delete-point="${point.id}" aria-label="Eliminar ${escapeHtml(point.name)}" title="Eliminar">
+              <i data-lucide="trash-2"></i>
+            </button>
+          </span>
+        </article>
+      `;
+    })
+    .join("");
+
+  list.querySelectorAll("[data-point-id]").forEach((item) => {
+    item.addEventListener("click", () => focusPoint(item.dataset.pointId));
+  });
+  list.querySelectorAll("[data-copy-point]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const point = state.points.find((item) => item.id === button.dataset.copyPoint);
+      if (!point) return;
+      const position = latLngLiteral(point.marker.position);
+      copyText(
+        `${formatCoordinate(position.lat)}, ${formatCoordinate(position.lng)}`,
+        `${point.name} copiado`,
+      );
+    });
+  });
+  list.querySelectorAll("[data-delete-point]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deletePoint(button.dataset.deletePoint);
+    });
+  });
+  updatePointsExport();
+  refreshIcons();
+}
+
+function focusPoint(id) {
+  const point = state.points.find((item) => item.id === id);
+  if (!point || !state.map) return;
+  state.map.panTo(point.marker.position);
+  if (state.map.getZoom() < 15) state.map.setZoom(15);
+}
+
+function pointsAsCoordinates() {
+  return state.points
+    .map((point, index) => {
+      const position = latLngLiteral(point.marker.position);
+      return `${index + 1}. ${formatCoordinate(position.lat)}, ${formatCoordinate(position.lng)}`;
+    })
+    .join("\n");
+}
+
+function pointsAsWkt() {
+  const coordinates = state.points
+    .map((point) => {
+      const position = latLngLiteral(point.marker.position);
+      return `(${formatCoordinate(position.lng)} ${formatCoordinate(position.lat)})`;
+    })
+    .join(", ");
+  return `MULTIPOINT (${coordinates})`;
+}
+
+function pointsAsGeoJson() {
+  return JSON.stringify(
+    {
+      type: "FeatureCollection",
+      features: state.points.map((point, index) => {
+        const position = latLngLiteral(point.marker.position);
+        return {
+          type: "Feature",
+          properties: { name: point.name, order: index + 1 },
+          geometry: {
+            type: "Point",
+            coordinates: [roundCoordinate(position.lng), roundCoordinate(position.lat)],
+          },
+        };
+      }),
+    },
+    null,
+    2,
+  );
+}
+
+function updatePointsExport() {
+  const exporters = {
+    coordinates: pointsAsCoordinates,
+    wkt: pointsAsWkt,
+    geojson: pointsAsGeoJson,
+  };
+  $("#pointsOutput").value = state.points.length ? exporters[state.pointsFormat]() : "";
+}
+
+function renderAll() {
+  const shapeCount = state.shapes.length;
+  const pointCount = state.points.length;
+  $("#shapeCount").textContent = shapeCount;
+  $("#pointCount").textContent = pointCount;
+  $("#shapeBadge").textContent = shapeCount;
+  $("#pointBadge").textContent = pointCount;
+  renderShapesList();
+  renderPoints();
+  updateShapeExport();
+}
+
+function clearAll() {
+  if (!state.shapes.length && !state.points.length) {
+    showToast("El mapa ya está vacío", "info");
+    return;
+  }
+  if (!window.confirm("¿Eliminar todas las geometrías y puntos del mapa?")) return;
+
+  state.shapes.forEach((shape) => {
+    shape.eventHandles.forEach((listener) => listener.remove());
+    shape.overlay.setMap(null);
+  });
+  state.points.forEach((point) => {
+    point.dragHandler?.remove();
+    point.marker.map = null;
+  });
+  state.shapes = [];
+  state.points = [];
+  state.selectedShapeId = null;
+  cancelDraft();
+  renderAll();
+  showToast("Mapa limpio", "trash-2");
+}
+
+function fitAll() {
+  if (!state.map) {
+    openModal($("#apiModal"));
+    return;
+  }
+  const bounds = new google.maps.LatLngBounds();
+  let hasObjects = false;
+
+  state.shapes.forEach((shape) => {
+    hasObjects = true;
+    if (shape.type === "circle") {
+      bounds.union(shape.overlay.getBounds());
+    } else {
+      shape.overlay.getPath().forEach((vertex) => bounds.extend(vertex));
+    }
+  });
+  state.points.forEach((point) => {
+    hasObjects = true;
+    bounds.extend(point.marker.position);
+  });
+
+  if (hasObjects) {
+    state.map.fitBounds(bounds, 70);
+  } else {
+    state.map.setCenter({ lat: 19.432608, lng: -99.133209 });
+    state.map.setZoom(12);
+  }
+}
+
+function locateUser() {
+  if (!state.map) {
+    openModal($("#apiModal"));
+    return;
+  }
+  if (!navigator.geolocation) {
+    showToast("Tu navegador no ofrece geolocalización", "triangle-alert");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => {
+      state.map.panTo({ lat: coords.latitude, lng: coords.longitude });
+      state.map.setZoom(16);
+      showToast("Mapa centrado en tu ubicación", "locate-fixed");
+    },
+    () => showToast("No fue posible obtener tu ubicación", "triangle-alert"),
+    { enableHighAccuracy: true, timeout: 8000 },
+  );
+}
+
+function distanceMeters(a, b) {
+  const earthRadius = 6371008.8;
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const deltaLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const deltaLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const sinLat = Math.sin(deltaLat / 2);
+  const sinLng = Math.sin(deltaLng / 2);
+  const haversine =
+    sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng;
+  return earthRadius * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+function polygonAreaSquareMeters(points) {
+  if (points.length < 3) return 0;
+  const meanLat =
+    (points.reduce((total, point) => total + point.lat, 0) / points.length) *
+    (Math.PI / 180);
+  const metersPerDegreeLat = 111132.92;
+  const metersPerDegreeLng = 111412.84 * Math.cos(meanLat);
+  let sum = 0;
+
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    const x1 = current.lng * metersPerDegreeLng;
+    const y1 = current.lat * metersPerDegreeLat;
+    const x2 = next.lng * metersPerDegreeLng;
+    const y2 = next.lat * metersPerDegreeLat;
+    sum += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(sum) / 2;
+}
+
+function formatDistance(meters) {
+  if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
+  return `${Math.round(meters).toLocaleString("es-MX")} m`;
+}
+
+function formatArea(squareMeters) {
+  if (squareMeters >= 1_000_000) return `${(squareMeters / 1_000_000).toFixed(2)} km²`;
+  return `${Math.round(squareMeters).toLocaleString("es-MX")} m²`;
+}
+
+async function initializeMap() {
+  const { Map } = await google.maps.importLibrary("maps");
+  const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
+  state.AdvancedMarkerElement = AdvancedMarkerElement;
+  state.map = new Map($("#map"), {
+    center: { lat: 19.432608, lng: -99.133209 },
+    zoom: 12,
+    mapId: "DEMO_MAP_ID",
+    mapTypeControl: false,
+    streetViewControl: false,
+    fullscreenControl: false,
+    clickableIcons: false,
+    gestureHandling: "greedy",
+  });
+  attachMapInteractions();
+  $("#mapPlaceholder").classList.add("hidden");
+  setApiStatus(true, "Google Maps conectado");
+  setMode("select");
+}
+
+function loadGoogleMaps(apiKey) {
+  return new Promise((resolve, reject) => {
+    if (window.google?.maps) {
+      initializeMap().then(resolve).catch(reject);
+      return;
+    }
+
+    const callbackName = `initGeoCanvas_${Date.now()}`;
+    window.gm_authFailure = () => {
+      localStorage.removeItem("geocanvas-google-maps-key");
+      state.map = null;
+      $("#map").replaceChildren();
+      $("#mapPlaceholder").classList.remove("hidden");
+      setApiStatus(false, "Clave de Google Maps rechazada");
+      $("#apiError").textContent =
+        "Google rechazó la clave. Verifica la clave, las restricciones de dominio y que Maps JavaScript API esté habilitada.";
+      openModal($("#apiModal"));
+      reject(new Error("Google rechazó la clave."));
+    };
+
+    window[callbackName] = async () => {
+      try {
+        await initializeMap();
+        resolve();
+      } catch (error) {
+        reject(error);
+      } finally {
+        delete window[callbackName];
+      }
+    };
+
+    const script = document.createElement("script");
+    script.id = "google-maps-script";
+    script.async = true;
+    script.defer = true;
+    script.src =
+      `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}` +
+      `&v=weekly&loading=async&callback=${callbackName}`;
+    script.onerror = () => {
+      delete window[callbackName];
+      script.remove();
+      reject(new Error("No se pudo descargar Google Maps."));
+    };
+    document.head.appendChild(script);
+
+    window.setTimeout(() => {
+      if (!state.map) reject(new Error("Google Maps tardó demasiado en responder."));
+    }, 15000);
+  });
+}
+
+async function connectApi() {
+  const key = $("#apiKeyInput").value.trim();
+  const errorNode = $("#apiError");
+  if (!key) {
+    errorNode.textContent = "Ingresa una clave de Google Maps.";
+    return;
+  }
+
+  const button = $("#connectApiButton");
+  button.disabled = true;
+  button.querySelector("span").textContent = "Conectando…";
+  errorNode.textContent = "";
+
+  try {
+    if ($("#rememberKey").checked) {
+      localStorage.setItem("geocanvas-google-maps-key", key);
+    } else {
+      localStorage.removeItem("geocanvas-google-maps-key");
+    }
+    await loadGoogleMaps(key);
+    closeModal($("#apiModal"));
+    showToast("Google Maps conectado", "plug-zap");
+  } catch (error) {
+    errorNode.textContent =
+      `${error.message} Verifica la clave, las restricciones de dominio y que Maps JavaScript API esté habilitada.`;
+    localStorage.removeItem("geocanvas-google-maps-key");
+  } finally {
+    button.disabled = false;
+    button.querySelector("span").textContent = "Conectar mapa";
+  }
+}
+
+function bindUi() {
+  refreshIcons();
+
+  $("#apiButton").addEventListener("click", () => openModal($("#apiModal")));
+  $("#placeholderApiButton").addEventListener("click", () => openModal($("#apiModal")));
+  $("#closeApiModal").addEventListener("click", () => closeModal($("#apiModal")));
+  $("#cancelApiButton").addEventListener("click", () => closeModal($("#apiModal")));
+  $("#connectApiButton").addEventListener("click", connectApi);
+  $("#apiKeyInput").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") connectApi();
+  });
+  $("#toggleKeyVisibility").addEventListener("click", () => {
+    const input = $("#apiKeyInput");
+    input.type = input.type === "password" ? "text" : "password";
+  });
+
+  $("#helpButton").addEventListener("click", () => openModal($("#helpModal")));
+  $("#closeHelpModal").addEventListener("click", () => closeModal($("#helpModal")));
+  $("#helpDoneButton").addEventListener("click", () => closeModal($("#helpModal")));
+
+  $$(".modal-backdrop").forEach((backdrop) => {
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) closeModal(backdrop);
+    });
+  });
+
+  $$(".tool-button").forEach((button) => {
+    button.addEventListener("click", () => setMode(button.dataset.mode));
+  });
+
+  $$(".segment-tab").forEach((button) => {
+    button.addEventListener("click", () => {
+      $$(".segment-tab").forEach((item) => item.classList.toggle("active", item === button));
+      $$(".inspector-panel").forEach((panel) => {
+        panel.classList.toggle("active", panel.id === button.dataset.panel);
+      });
+    });
+  });
+
+  $$("[data-shape-format]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.shapeFormat = button.dataset.shapeFormat;
+      $$("[data-shape-format]").forEach((item) =>
+        item.classList.toggle("active", item === button),
+      );
+      updateShapeExport();
+    });
+  });
+
+  $$("[data-points-format]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.pointsFormat = button.dataset.pointsFormat;
+      $$("[data-points-format]").forEach((item) =>
+        item.classList.toggle("active", item === button),
+      );
+      updatePointsExport();
+    });
+  });
+
+  $("#copyShapeButton").addEventListener("click", () =>
+    copyText($("#shapeOutput").value, `${state.shapeFormat.toUpperCase()} copiado`),
+  );
+  $("#copyAllPointsButton").addEventListener("click", () =>
+    copyText(pointsAsCoordinates(), "Lista de puntos copiada"),
+  );
+  $("#copyPointsOutputButton").addEventListener("click", () =>
+    copyText($("#pointsOutput").value, "Puntos copiados"),
+  );
+  $("#clearAllButton").addEventListener("click", clearAll);
+  $("#fitButton").addEventListener("click", fitAll);
+  $("#locateButton").addEventListener("click", locateUser);
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      const openBackdrop = $$(".modal-backdrop").find((modal) => !modal.hidden);
+      if (openBackdrop) {
+        closeModal(openBackdrop);
+      } else {
+        cancelDraft();
+        setMode("select");
+      }
+    }
+    if (event.key === "Enter" && state.mode === "polygon") {
+      finishPolygon();
+    }
+  });
+}
+
+function bootstrap() {
+  bindUi();
+  renderAll();
+  const savedKey = localStorage.getItem("geocanvas-google-maps-key");
+  if (savedKey) {
+    $("#apiKeyInput").value = savedKey;
+    $("#rememberKey").checked = true;
+    loadGoogleMaps(savedKey).catch(() => {
+      localStorage.removeItem("geocanvas-google-maps-key");
+      setApiStatus(false, "No se pudo conectar Google Maps");
+      openModal($("#apiModal"));
+    });
+  }
+}
+
+bootstrap();
+
+export {
+  circleCoordinates,
+  coordinatesToWktPolygon,
+  distanceMeters,
+  polygonAreaSquareMeters,
+};

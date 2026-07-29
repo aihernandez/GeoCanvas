@@ -1,0 +1,14 @@
+{
+  "name": "mapa-geometrias-wkt",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Editor de polígonos, círculos y puntos sobre Google Maps con exportación WKT y GeoJSON.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}
