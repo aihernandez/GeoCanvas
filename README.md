@@ -19,6 +19,10 @@ Abre la URL indicada por Vite y selecciona **Configurar API**. Necesitas una
 clave de Google Cloud con **Maps JavaScript API** habilitada. Restringe la clave
 por referente HTTP a los dominios donde utilizarás la herramienta.
 
+`npm run build` genera además el artefacto de servidor requerido por el hosting
+en `dist/server/index.js`; los archivos estáticos quedan incluidos en ese
+artefacto para que la página pueda servirse como una aplicación autocontenida.
+
 ## Nota sobre círculos
 
 WKT y GeoJSON no definen una geometría circular estándar. GeoCanvas exporta
