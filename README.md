@@ -24,6 +24,14 @@ El sitio publicado es privado y requiere acceso autorizado.
 - Creación de círculos indicando visualmente su centro y radio.
 - Selección, edición y arrastre de las zonas.
 - Edición de vértices de los polígonos.
+- **Redimensionar y mover un polígono con un recuadro** (bounding box): al
+  dibujar o seleccionar un polígono aparece **automáticamente** un rectángulo con
+  manijas a su alrededor. Arrastrar una manija **escala** toda la geometría
+  proporcionalmente (agrandar/achicar); arrastrar el cuerpo del recuadro **mueve**
+  la zona. Un **clic** sobre el recuadro lo quita y pasa a la **edición de
+  vértices** del polígono; volver a clickear la zona re-habilita el recuadro. El
+  recuadro se quita al perder el foco (clic en el mapa vacío u otra zona) y
+  reaparece al seleccionarla. Para círculos se usa el radio.
 - Modificación del centro y radio de los círculos.
 - Nombres editables para polígonos y círculos.
 - Centrado individual de una zona en el mapa.

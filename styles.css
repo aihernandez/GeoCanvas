@@ -1190,6 +1190,17 @@ kbd {
   color: var(--ink);
 }
 
+.resize-handle {
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border: 2px solid #f97316;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgba(23, 32, 31, 0.4);
+  pointer-events: none; /* decorativo: la interacción pasa a la manija nativa */
+  transform: translateY(50%);
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 100;

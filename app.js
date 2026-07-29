@@ -116,6 +116,7 @@ function setMode(mode) {
     openModal($("#apiModal"));
     return;
   }
+  hideResizeBox();
 
   cancelDraft();
   state.mode = mode;
@@ -309,7 +310,14 @@ function addShape(type, overlay) {
       if (state.mode === "point" && event.latLng) {
         addPoint(latLngLiteral(event.latLng));
       } else if (state.mode === "select") {
-        selectShape(shape.id);
+        // Clic en el polígono ya seleccionado y sin recuadro (modo vértices) →
+        // re-habilita el recuadro. En cualquier otro caso, selecciona normal
+        // (que ya lo muestra para un polígono recién seleccionado).
+        if (state.selectedShapeId === shape.id && shape.type === "polygon" && !state.resizeBox) {
+          showResizeBox(shape);
+        } else {
+          selectShape(shape.id);
+        }
       }
     }),
   );
@@ -349,6 +357,7 @@ function addShape(type, overlay) {
 }
 
 function selectShape(id) {
+  hideResizeBox();
   state.selectedShapeId = id;
   state.shapes.forEach((shape) => {
     const selected = shape.id === id;
@@ -368,6 +377,10 @@ function selectShape(id) {
       });
     }
   });
+  const selectedShape = state.shapes.find((item) => item.id === id);
+  if (selectedShape && selectedShape.type === "polygon") {
+    showResizeBox(selectedShape); // el recuadro aparece solo al seleccionar/dibujar
+  }
   renderShapesList();
   updateShapeExport();
 }
@@ -384,6 +397,120 @@ function deleteShape(id) {
   selectShape(state.selectedShapeId);
   renderAll();
   showToast("Geometría eliminada", "trash-2");
+}
+
+// --- Redimensionar zona con un bounding box (Rectangle editable nativo) --------
+
+function polygonBounds(overlay) {
+  const bounds = new google.maps.LatLngBounds();
+  overlay.getPath().getArray().forEach((latLng) => bounds.extend(latLng));
+  return bounds;
+}
+
+function scalePolygonToBounds(overlay, fromBounds, toBounds) {
+  const fromSW = fromBounds.getSouthWest();
+  const fromNE = fromBounds.getNorthEast();
+  const toSW = toBounds.getSouthWest();
+  const toNE = toBounds.getNorthEast();
+  const spanLatFrom = fromNE.lat() - fromSW.lat();
+  const spanLngFrom = fromNE.lng() - fromSW.lng();
+  if (spanLatFrom === 0 || spanLngFrom === 0) return; // caja degenerada
+  const spanLatTo = toNE.lat() - toSW.lat();
+  const spanLngTo = toNE.lng() - toSW.lng();
+  const scaled = overlay.getPath().getArray().map((latLng) => ({
+    lat: toSW.lat() + ((latLng.lat() - fromSW.lat()) / spanLatFrom) * spanLatTo,
+    lng: toSW.lng() + ((latLng.lng() - fromSW.lng()) / spanLngFrom) * spanLngTo,
+  }));
+  overlay.setPath(scaled);
+}
+
+const _RESIZE_HANDLE_KEYS = ["ne", "nw", "se", "sw", "n", "s", "e", "w"];
+
+function boundsEdges(bounds) {
+  const sw = bounds.getSouthWest();
+  const ne = bounds.getNorthEast();
+  return { north: ne.lat(), south: sw.lat(), east: ne.lng(), west: sw.lng() };
+}
+
+function resizeHandlePosition(edges, key) {
+  const midLat = (edges.north + edges.south) / 2;
+  const midLng = (edges.east + edges.west) / 2;
+  const lat = key.includes("n") ? edges.north : key.includes("s") ? edges.south : midLat;
+  const lng = key.includes("e") ? edges.east : key.includes("w") ? edges.west : midLng;
+  return { lat, lng };
+}
+
+function createResizeHandleElement() {
+  const handle = document.createElement("div");
+  handle.className = "resize-handle";
+  return handle;
+}
+
+function showResizeBox(shape) {
+  hideResizeBox();
+  if (shape.type !== "polygon") return;
+  // El recuadro es el único control mientras está: reemplaza la edición de vértices
+  // y el arrastre propio del polígono. Arrastrar el recuadro MUEVE la zona;
+  // arrastrar una manija la ESCALA (ambos casos los cubre scalePolygonToBounds:
+  // mover = misma escala con el SW desplazado).
+  shape.overlay.setEditable(false);
+  shape.overlay.setDraggable(false);
+  const bounds = polygonBounds(shape.overlay);
+  const rectangle = new google.maps.Rectangle({
+    map: state.map,
+    bounds,
+    editable: true,
+    draggable: true,
+    strokeColor: "#f97316",
+    strokeWeight: 2,
+    fillOpacity: 0,
+    zIndex: 40,
+  });
+  const box = { rectangle, shapeId: shape.id, previousBounds: bounds, listeners: [], handles: [] };
+  // Manijas grandes decorativas (pointer-events: none) sobre las nativas: solo
+  // dan visibilidad; el arrastre/redimensionado lo hace la manija nativa debajo.
+  const edges = boundsEdges(bounds);
+  box.handles = _RESIZE_HANDLE_KEYS.map((key) => ({
+    key,
+    marker: new state.AdvancedMarkerElement({
+      map: state.map,
+      position: resizeHandlePosition(edges, key),
+      content: createResizeHandleElement(),
+      zIndex: 50,
+    }),
+  }));
+  box.listeners.push(rectangle.addListener("bounds_changed", () => {
+    const newBounds = rectangle.getBounds();
+    if (!newBounds) return;
+    scalePolygonToBounds(shape.overlay, box.previousBounds, newBounds);
+    box.previousBounds = newBounds;
+    const currentEdges = boundsEdges(newBounds);
+    box.handles.forEach(({ key, marker }) => {
+      marker.position = resizeHandlePosition(currentEdges, key);
+    });
+    updateShapeExport();
+    renderShapesList();
+    refreshPointStatuses();
+  }));
+  // Un clic (no arrastre) sobre el recuadro lo quita → vuelve a la edición de
+  // vértices del polígono. Volver a clickear la zona lo re-habilita.
+  box.listeners.push(rectangle.addListener("click", hideResizeBox));
+  state.resizeBox = box;
+}
+
+function hideResizeBox() {
+  if (!state.resizeBox) return;
+  state.resizeBox.listeners.forEach((listener) => listener.remove());
+  state.resizeBox.handles.forEach(({ marker }) => {
+    marker.map = null;
+  });
+  state.resizeBox.rectangle.setMap(null);
+  const shape = state.shapes.find((item) => item.id === state.resizeBox.shapeId);
+  if (shape && state.selectedShapeId === shape.id) {
+    shape.overlay.setEditable(true);
+    shape.overlay.setDraggable(true);
+  }
+  state.resizeBox = null;
 }
 
 function shapeSummary(shape) {
