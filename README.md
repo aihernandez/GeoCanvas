@@ -3,7 +3,9 @@
 Editor web para dibujar polígonos, círculos y puntos sobre Google Maps. Permite:
 
 - crear, mover y editar polígonos y círculos;
-- agregar, arrastrar, centrar y eliminar múltiples puntos;
+- agregar, arrastrar, centrar, renombrar y eliminar múltiples puntos;
+- abrir cada punto para consultar y copiar su latitud y longitud;
+- actualizar el nombre de polígonos, círculos y puntos;
 - exportar geometrías como WKT o GeoJSON;
 - copiar una lista simple, WKT o GeoJSON de todos los puntos;
 - ajustar el mapa a todos los objetos o centrarlo en la ubicación del usuario.

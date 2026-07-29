@@ -1,10 +1,14 @@
 const state = {
   map: null,
   AdvancedMarkerElement: null,
+  InfoWindow: null,
   mode: "select",
   shapes: [],
   points: [],
   selectedShapeId: null,
+  openPointId: null,
+  pointInfoWindow: null,
+  renameTarget: null,
   shapeFormat: "wkt",
   pointsFormat: "coordinates",
   polygonDraft: null,
@@ -14,6 +18,11 @@ const state = {
   listeners: [],
   toastTimer: null,
   idCounter: 1,
+  nameCounters: {
+    polygon: 0,
+    circle: 0,
+    point: 0,
+  },
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -282,7 +291,8 @@ function handleCircleClick(latLng) {
 }
 
 function addShape(type, overlay) {
-  const count = state.shapes.filter((shape) => shape.type === type).length + 1;
+  state.nameCounters[type] += 1;
+  const count = state.nameCounters[type];
   const shape = {
     id: `shape-${state.idCounter++}`,
     type,
@@ -390,6 +400,9 @@ function renderShapesList() {
             <small>${escapeHtml(shapeSummary(shape))}</small>
           </span>
           <span class="item-actions">
+            <button class="item-action" type="button" data-rename-shape="${shape.id}" aria-label="Cambiar nombre de ${escapeHtml(shape.name)}" title="Cambiar nombre">
+              <i data-lucide="pencil"></i>
+            </button>
             <button class="item-action" type="button" data-center-shape="${shape.id}" aria-label="Centrar ${escapeHtml(shape.name)}" title="Centrar">
               <i data-lucide="focus"></i>
             </button>
@@ -409,6 +422,12 @@ function renderShapesList() {
     button.addEventListener("click", (event) => {
       event.stopPropagation();
       focusShape(button.dataset.centerShape);
+    });
+  });
+  list.querySelectorAll("[data-rename-shape]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openRenameModal("shape", button.dataset.renameShape);
     });
   });
   list.querySelectorAll("[data-delete-shape]").forEach((button) => {
@@ -562,22 +581,30 @@ function createPinElement(index) {
 }
 
 function addPoint(position) {
-  const index = state.points.length + 1;
+  state.nameCounters.point += 1;
+  const index = state.nameCounters.point;
   const marker = new state.AdvancedMarkerElement({
     map: state.map,
     position,
     title: `Punto ${index}`,
+    gmpClickable: true,
     gmpDraggable: true,
   });
-  marker.append(createPinElement(index));
+  marker.append(createPinElement(state.points.length + 1));
 
   const point = {
     id: `point-${state.idCounter++}`,
     name: `Punto ${index}`,
     marker,
     dragHandler: null,
+    clickHandler: null,
   };
-  point.dragHandler = marker.addListener("dragend", () => renderPoints());
+  point.dragHandler = marker.addListener("dragend", () => {
+    renderPoints();
+    if (state.openPointId === point.id) openPointPopup(point.id);
+  });
+  point.clickHandler = () => openPointPopup(point.id);
+  marker.addEventListener("gmp-click", point.clickHandler);
   state.points.push(point);
   renderAll();
 }
@@ -587,6 +614,11 @@ function deletePoint(id) {
   if (index < 0) return;
   const [point] = state.points.splice(index, 1);
   point.dragHandler?.remove();
+  point.marker.removeEventListener("gmp-click", point.clickHandler);
+  if (state.openPointId === id) {
+    state.pointInfoWindow?.close();
+    state.openPointId = null;
+  }
   point.marker.map = null;
   renumberPoints();
   renderAll();
@@ -595,7 +627,6 @@ function deletePoint(id) {
 
 function renumberPoints() {
   state.points.forEach((point, index) => {
-    point.name = `Punto ${index + 1}`;
     point.marker.title = point.name;
     const label = point.marker.querySelector(".custom-pin span");
     if (label) label.textContent = index + 1;
@@ -619,6 +650,9 @@ function renderPoints() {
             <small>${formatCoordinate(position.lat)}, ${formatCoordinate(position.lng)}</small>
           </span>
           <span class="item-actions">
+            <button class="item-action" type="button" data-rename-point="${point.id}" aria-label="Cambiar nombre de ${escapeHtml(point.name)}" title="Cambiar nombre">
+              <i data-lucide="pencil"></i>
+            </button>
             <button class="item-action" type="button" data-copy-point="${point.id}" aria-label="Copiar ${escapeHtml(point.name)}" title="Copiar">
               <i data-lucide="copy"></i>
             </button>
@@ -632,7 +666,16 @@ function renderPoints() {
     .join("");
 
   list.querySelectorAll("[data-point-id]").forEach((item) => {
-    item.addEventListener("click", () => focusPoint(item.dataset.pointId));
+    item.addEventListener("click", () => {
+      focusPoint(item.dataset.pointId);
+      openPointPopup(item.dataset.pointId);
+    });
+  });
+  list.querySelectorAll("[data-rename-point]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openRenameModal("point", button.dataset.renamePoint);
+    });
   });
   list.querySelectorAll("[data-copy-point]").forEach((button) => {
     button.addEventListener("click", (event) => {
@@ -661,6 +704,127 @@ function focusPoint(id) {
   if (!point || !state.map) return;
   state.map.panTo(point.marker.position);
   if (state.map.getZoom() < 15) state.map.setZoom(15);
+}
+
+function openPointPopup(id) {
+  const point = state.points.find((item) => item.id === id);
+  if (!point || !state.map || !state.InfoWindow) return;
+  const position = latLngLiteral(point.marker.position);
+  const coordinates = `${formatCoordinate(position.lat)}, ${formatCoordinate(position.lng)}`;
+
+  const popup = document.createElement("div");
+  popup.className = "point-popup";
+
+  const header = document.createElement("div");
+  header.className = "point-popup-header";
+  const icon = document.createElement("span");
+  icon.className = "point-popup-icon";
+  icon.innerHTML = '<i data-lucide="map-pin"></i>';
+  const title = document.createElement("strong");
+  title.className = "point-popup-title";
+  title.textContent = point.name;
+  header.append(icon, title);
+
+  const label = document.createElement("span");
+  label.className = "point-popup-label";
+  label.textContent = "Latitud, longitud";
+  const coordinateValue = document.createElement("code");
+  coordinateValue.className = "point-popup-coordinate";
+  coordinateValue.textContent = coordinates;
+
+  const actions = document.createElement("div");
+  actions.className = "point-popup-actions";
+  const copyButton = document.createElement("button");
+  copyButton.className = "point-popup-button primary";
+  copyButton.type = "button";
+  copyButton.innerHTML = '<i data-lucide="copy"></i><span>Copiar coordenadas</span>';
+  copyButton.addEventListener("click", () =>
+    copyText(coordinates, `Coordenadas de ${point.name} copiadas`),
+  );
+  const renameButton = document.createElement("button");
+  renameButton.className = "point-popup-button";
+  renameButton.type = "button";
+  renameButton.title = "Cambiar nombre";
+  renameButton.setAttribute("aria-label", `Cambiar nombre de ${point.name}`);
+  renameButton.innerHTML = '<i data-lucide="pencil"></i>';
+  renameButton.addEventListener("click", () => openRenameModal("point", point.id));
+  actions.append(copyButton, renameButton);
+  popup.append(header, label, coordinateValue, actions);
+
+  if (!state.pointInfoWindow) {
+    state.pointInfoWindow = new state.InfoWindow({ maxWidth: 300 });
+    state.pointInfoWindow.addListener("closeclick", () => {
+      state.openPointId = null;
+    });
+  }
+  state.pointInfoWindow.setOptions({
+    ariaLabel: point.name,
+    content: popup,
+  });
+  state.pointInfoWindow.open({
+    anchor: point.marker,
+    map: state.map,
+    shouldFocus: false,
+  });
+  state.openPointId = point.id;
+  requestAnimationFrame(refreshIcons);
+}
+
+function getRenameEntity(kind, id) {
+  return kind === "shape"
+    ? state.shapes.find((shape) => shape.id === id)
+    : state.points.find((point) => point.id === id);
+}
+
+function openRenameModal(kind, id) {
+  const entity = getRenameEntity(kind, id);
+  if (!entity) return;
+  state.renameTarget = { kind, id };
+  $("#renameEntityType").textContent =
+    kind === "shape"
+      ? entity.type === "polygon"
+        ? "Zona · Polígono"
+        : "Zona · Círculo"
+      : "Punto del mapa";
+  $("#renameModalDescription").textContent =
+    kind === "shape"
+      ? "El nombre se actualizará en el inspector y en la exportación GeoJSON."
+      : "El nombre se actualizará en el marcador, la lista y las exportaciones.";
+  $("#renameInput").value = entity.name;
+  $("#renameError").textContent = "";
+  openModal($("#renameModal"));
+  requestAnimationFrame(() => {
+    $("#renameInput").focus();
+    $("#renameInput").select();
+  });
+}
+
+function saveRename() {
+  if (!state.renameTarget) return;
+  const name = $("#renameInput").value.trim().replace(/\s+/g, " ");
+  if (!name) {
+    $("#renameError").textContent = "El nombre no puede estar vacío.";
+    return;
+  }
+  const entity = getRenameEntity(state.renameTarget.kind, state.renameTarget.id);
+  if (!entity) {
+    closeModal($("#renameModal"));
+    return;
+  }
+
+  entity.name = name;
+  if (state.renameTarget.kind === "point") {
+    entity.marker.title = name;
+  }
+  const renamedPointId =
+    state.renameTarget.kind === "point" ? state.renameTarget.id : null;
+  state.renameTarget = null;
+  closeModal($("#renameModal"));
+  renderAll();
+  if (renamedPointId && state.openPointId === renamedPointId) {
+    openPointPopup(renamedPointId);
+  }
+  showToast("Nombre actualizado", "check");
 }
 
 function pointsAsCoordinates() {
@@ -737,11 +901,15 @@ function clearAll() {
   });
   state.points.forEach((point) => {
     point.dragHandler?.remove();
+    point.marker.removeEventListener("gmp-click", point.clickHandler);
     point.marker.map = null;
   });
+  state.pointInfoWindow?.close();
+  state.openPointId = null;
   state.shapes = [];
   state.points = [];
   state.selectedShapeId = null;
+  state.nameCounters = { polygon: 0, circle: 0, point: 0 };
   cancelDraft();
   renderAll();
   showToast("Mapa limpio", "trash-2");
@@ -841,9 +1009,10 @@ function formatArea(squareMeters) {
 }
 
 async function initializeMap() {
-  const { Map } = await google.maps.importLibrary("maps");
+  const { Map, InfoWindow } = await google.maps.importLibrary("maps");
   const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
   state.AdvancedMarkerElement = AdvancedMarkerElement;
+  state.InfoWindow = InfoWindow;
   state.map = new Map($("#map"), {
     center: { lat: 19.432608, lng: -99.133209 },
     zoom: 12,
@@ -962,6 +1131,21 @@ function bindUi() {
   $("#helpButton").addEventListener("click", () => openModal($("#helpModal")));
   $("#closeHelpModal").addEventListener("click", () => closeModal($("#helpModal")));
   $("#helpDoneButton").addEventListener("click", () => closeModal($("#helpModal")));
+  $("#closeRenameModal").addEventListener("click", () => {
+    state.renameTarget = null;
+    closeModal($("#renameModal"));
+  });
+  $("#cancelRenameButton").addEventListener("click", () => {
+    state.renameTarget = null;
+    closeModal($("#renameModal"));
+  });
+  $("#saveRenameButton").addEventListener("click", saveRename);
+  $("#renameInput").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      saveRename();
+    }
+  });
 
   $$(".modal-backdrop").forEach((backdrop) => {
     backdrop.addEventListener("click", (event) => {

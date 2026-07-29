@@ -1178,6 +1178,111 @@ kbd {
   font-size: 9px;
 }
 
+.rename-modal {
+  width: min(430px, 100%);
+}
+
+.rename-modal .form-error {
+  margin-top: 7px !important;
+}
+
+.point-popup {
+  min-width: 218px;
+  padding: 3px 2px 2px;
+  color: var(--ink);
+  font-family: "Manrope", sans-serif;
+}
+
+.point-popup-header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-right: 18px;
+}
+
+.point-popup-icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 9px;
+  color: #a54330;
+  background: var(--coral-soft);
+}
+
+.point-popup-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.point-popup-title {
+  overflow: hidden;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.point-popup-label {
+  display: block;
+  margin: 13px 0 5px;
+  color: #7b8783;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.point-popup-coordinate {
+  display: block;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: #35423e;
+  background: #f6f8f5;
+  font: 500 9px/1.5 "DM Mono", monospace;
+}
+
+.point-popup-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.point-popup-button {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+  background: #fff;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.point-popup-button:hover {
+  border-color: #a9b8af;
+  background: #f7faf7;
+}
+
+.point-popup-button.primary {
+  border-color: var(--ink);
+  color: #fff;
+  background: var(--ink);
+}
+
+.point-popup-button svg {
+  width: 12px;
+  height: 12px;
+}
+
 .toast {
   position: fixed;
   z-index: 150;

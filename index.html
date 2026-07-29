@@ -336,6 +336,39 @@
       </section>
     </div>
 
+    <div class="modal-backdrop" id="renameModal" hidden>
+      <section class="modal rename-modal" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
+        <button class="modal-close" id="closeRenameModal" type="button" aria-label="Cerrar">
+          <i data-lucide="x"></i>
+        </button>
+        <span class="modal-icon"><i data-lucide="pencil-line"></i></span>
+        <span class="eyebrow" id="renameEntityType">Elemento del mapa</span>
+        <h2 id="renameModalTitle">Actualizar nombre</h2>
+        <p id="renameModalDescription">
+          Escribe un nombre que te ayude a identificar este elemento.
+        </p>
+        <label class="field-label" for="renameInput">Nombre</label>
+        <div class="input-with-icon">
+          <i data-lucide="tag"></i>
+          <input
+            id="renameInput"
+            type="text"
+            maxlength="60"
+            autocomplete="off"
+            placeholder="Nombre del elemento"
+          />
+        </div>
+        <p class="form-error" id="renameError" role="alert"></p>
+        <div class="modal-actions">
+          <button class="button button-ghost" id="cancelRenameButton" type="button">Cancelar</button>
+          <button class="button button-primary" id="saveRenameButton" type="button">
+            <i data-lucide="check"></i>
+            Guardar nombre
+          </button>
+        </div>
+      </section>
+    </div>
+
     <div class="toast" id="toast" role="status" aria-live="polite">
       <i data-lucide="check"></i>
       <span id="toastText">Copiado al portapapeles</span>
