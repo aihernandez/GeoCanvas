@@ -7,4 +7,22 @@ test-results/
 .env.*
 *.local
 *.log
+npm-debug.log*
 geocanvas-*.png
+
+# Editor / IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Build / tooling caches
+.vite/
+.eslintcache
+*.tsbuildinfo
