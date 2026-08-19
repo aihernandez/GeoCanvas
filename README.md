@@ -16,11 +16,14 @@
 
 </div>
 
+<img alt="The GeoCanvas map editor: a drawn polygon with its resize handles, a circle, three points colored by status, and the inspector panel showing the selected zone's WKT" src="docs/assets/screenshot-lab.png">
+
 ---
 
 ## Table of contents
 
 - [Why this exists](#why-this-exists)
+- [See it in action](#see-it-in-action)
 - [Features](#features)
 - [Point states](#point-states)
 - [Quick start](#quick-start)
@@ -48,6 +51,13 @@ closes that loop before anything ships:
   outside as soon as a zone or a point changes — no export-and-check round trip.
 - **Nothing to install, nothing to trust with your data.** It's a static page. Zones and
   points live in the browser tab until you download them.
+
+## See it in action
+
+Importing a zone and a few points, inspecting a selected polygon's resize handles and WKT,
+then opening a point's popup to read its coordinates.
+
+![Walking through GeoCanvas: importing zones and points, inspecting a polygon, and opening a point popup](docs/assets/geocanvas-walkthrough.gif)
 
 ## Features
 
