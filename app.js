@@ -9,6 +9,7 @@ import {
   pointInPolygon,
   polygonAreaSquareMeters,
   polygonBoundsLiteral,
+  projectToLocalMeters,
   roundCoordinate,
   transformVerticesToBounds,
 } from "./src/geometry.js";
@@ -21,7 +22,12 @@ import {
   zoneDescriptorToEditableWkt,
   zoneDescriptorToGeoJson,
 } from "./src/formats.js";
-import { CURRENT_CONFIG_VERSION } from "./src/constants.js";
+import {
+  CURRENT_CONFIG_VERSION,
+  DEFAULT_EDGE_THRESHOLD_METERS,
+  MAX_NAME_LENGTH,
+  clampEdgeThreshold,
+} from "./src/constants.js";
 import { createPointStatusEngine } from "./src/point-status-client.js";
 import { reconcileKeyedList } from "./src/keyed-list.js";
 import {
@@ -48,7 +54,7 @@ const state = {
   shapeFormat: "wkt",
   pointsFormat: "coordinates",
   dataFormat: "wkt",
-  edgeThresholdMeters: 20,
+  edgeThresholdMeters: DEFAULT_EDGE_THRESHOLD_METERS,
   polygonDraft: null,
   polygonVertices: [],
   circleDraft: null,
@@ -816,14 +822,7 @@ function edgeDistanceAlongBearing(shape, center, bearing) {
   }
 
   const vertices = getPolygonCoordinates(shape.overlay);
-  const earthRadius = 6371008.8;
-  const referenceLat = (center.lat * Math.PI) / 180;
-  const project = (coordinate) => ({
-    x:
-      ((coordinate.lng - center.lng) * Math.PI * earthRadius * Math.cos(referenceLat)) /
-      180,
-    y: ((coordinate.lat - center.lat) * Math.PI * earthRadius) / 180,
-  });
+  const project = (coordinate) => projectToLocalMeters(coordinate, center);
   const bearingRadians = (bearing * Math.PI) / 180;
   const direction = { x: Math.sin(bearingRadians), y: Math.cos(bearingRadians) };
   const cross = (first, second) => first.x * second.y - first.y * second.x;
@@ -1173,7 +1172,7 @@ function startInlinePointRename(point, titleNode) {
   const input = document.createElement("input");
   input.className = "point-popup-title-input";
   input.type = "text";
-  input.maxLength = 60;
+  input.maxLength = MAX_NAME_LENGTH;
   input.value = point.name;
   input.setAttribute("aria-label", "Nuevo nombre del punto");
   titleNode.replaceWith(input);
@@ -1438,14 +1437,15 @@ function addZoneDescriptor(descriptor, { render = true } = {}) {
       ? createPolygonOverlay(descriptor.coordinates)
       : createCircleOverlay(descriptor.center, descriptor.radiusMeters);
   addShape(descriptor.type, overlay, { render, select: render });
-  if (descriptor.name) state.shapes.at(-1).name = String(descriptor.name).slice(0, 60);
+  if (descriptor.name)
+    state.shapes.at(-1).name = String(descriptor.name).slice(0, MAX_NAME_LENGTH);
 }
 
 function addPointDescriptor(descriptor, { render = true } = {}) {
   addPoint(descriptor.position, { render });
   if (descriptor.name) {
     const point = state.points.at(-1);
-    point.name = String(descriptor.name).slice(0, 60);
+    point.name = String(descriptor.name).slice(0, MAX_NAME_LENGTH);
     point.autoNamed = false;
     point.marker.title = point.name;
   }
@@ -1586,7 +1586,7 @@ async function loadMapConfiguration(config) {
   resetMapData({ render: false });
   const threshold = Number(configuration.settings?.edgeThresholdMeters);
   if (Number.isFinite(threshold) && threshold > 0) {
-    state.edgeThresholdMeters = Math.min(10000, Math.max(1, threshold));
+    state.edgeThresholdMeters = clampEdgeThreshold(threshold);
     $("#edgeThresholdInput").value = state.edgeThresholdMeters;
   }
   zones.forEach((zone) => addZoneDescriptor(zone, { render: false }));
@@ -2082,7 +2082,7 @@ function bindUi() {
   $("#edgeThresholdInput").addEventListener("input", (event) => {
     const value = Number(event.target.value);
     if (!Number.isFinite(value) || value <= 0) return;
-    state.edgeThresholdMeters = Math.min(10000, Math.max(1, value));
+    state.edgeThresholdMeters = clampEdgeThreshold(value);
     scheduleMapRefresh({
       shapeExport: false,
       shapesList: false,

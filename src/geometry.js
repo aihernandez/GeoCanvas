@@ -1,6 +1,11 @@
 export const ROUND_DIGITS = 6;
 export const CIRCLE_SEGMENTS = 72;
 
+// Mean Earth radius (meters), used for great-circle distance and bearing math.
+export const EARTH_RADIUS_METERS = 6371008.8;
+// Equatorial Earth radius (meters), used only for circle perimeter approximation.
+const EARTH_EQUATORIAL_RADIUS_METERS = 6378137;
+
 export function roundCoordinate(value) {
   return Number(Number(value).toFixed(ROUND_DIGITS));
 }
@@ -17,8 +22,7 @@ export function latLngLiteral(position) {
 }
 
 export function circleCoordinates(center, radius, segments = CIRCLE_SEGMENTS) {
-  const earthRadius = 6378137;
-  const angularDistance = radius / earthRadius;
+  const angularDistance = radius / EARTH_EQUATORIAL_RADIUS_METERS;
   const lat1 = (center.lat * Math.PI) / 180;
   const lng1 = (center.lng * Math.PI) / 180;
   const points = [];
@@ -49,7 +53,6 @@ export function closedCoordinates(points) {
 }
 
 export function distanceMeters(a, b) {
-  const earthRadius = 6371008.8;
   const lat1 = (a.lat * Math.PI) / 180;
   const lat2 = (b.lat * Math.PI) / 180;
   const deltaLat = ((b.lat - a.lat) * Math.PI) / 180;
@@ -57,7 +60,9 @@ export function distanceMeters(a, b) {
   const sinLat = Math.sin(deltaLat / 2);
   const sinLng = Math.sin(deltaLng / 2);
   const haversine = sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng;
-  return earthRadius * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+  return (
+    EARTH_RADIUS_METERS * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine))
+  );
 }
 
 export function pointInPolygon(point, vertices) {
@@ -80,15 +85,24 @@ export function pointInPolygon(point, vertices) {
   return inside;
 }
 
-export function pointToSegmentDistanceMeters(point, start, end) {
-  const earthRadius = 6371008.8;
-  const referenceLat = (point.lat * Math.PI) / 180;
-  const project = (coordinate) => ({
+// Projects a coordinate to local, flat meters around `origin` (equirectangular
+// approximation). Accurate enough for short distances such as a polygon edge
+// or a bearing offset, not for long-range navigation.
+export function projectToLocalMeters(coordinate, origin) {
+  const referenceLat = (origin.lat * Math.PI) / 180;
+  return {
     x:
-      ((coordinate.lng - point.lng) * Math.PI * earthRadius * Math.cos(referenceLat)) /
+      ((coordinate.lng - origin.lng) *
+        Math.PI *
+        EARTH_RADIUS_METERS *
+        Math.cos(referenceLat)) /
       180,
-    y: ((coordinate.lat - point.lat) * Math.PI * earthRadius) / 180,
-  });
+    y: ((coordinate.lat - origin.lat) * Math.PI * EARTH_RADIUS_METERS) / 180,
+  };
+}
+
+export function pointToSegmentDistanceMeters(point, start, end) {
+  const project = (coordinate) => projectToLocalMeters(coordinate, point);
   const a = project(start);
   const b = project(end);
   const deltaX = b.x - a.x;
@@ -250,8 +264,7 @@ export function evaluatePointsAgainstZones(points, zones, edgeThresholdMeters) {
 }
 
 export function destinationPoint(origin, meters, bearingDegrees) {
-  const earthRadius = 6371008.8;
-  const angularDistance = meters / earthRadius;
+  const angularDistance = meters / EARTH_RADIUS_METERS;
   const bearing = (bearingDegrees * Math.PI) / 180;
   const lat1 = (origin.lat * Math.PI) / 180;
   const lng1 = (origin.lng * Math.PI) / 180;
@@ -292,13 +305,17 @@ export function polygonAreaSquareMeters(points) {
   return Math.abs(sum) / 2;
 }
 
+function formatKilometers(meters) {
+  return `${(meters / 1000).toFixed(2)} km`;
+}
+
 export function formatDistance(meters) {
-  if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
+  if (meters >= 1000) return formatKilometers(meters);
   return `${Math.round(meters).toLocaleString("es-MX")} m`;
 }
 
 export function formatEdgeDistance(meters) {
-  if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
+  if (meters >= 1000) return formatKilometers(meters);
   const rounded = Number(meters.toFixed(meters < 100 ? 1 : 0));
   return `${rounded.toLocaleString("es-MX")} m`;
 }

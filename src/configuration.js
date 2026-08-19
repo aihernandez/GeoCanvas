@@ -6,7 +6,13 @@ import {
   parseZonesWkt,
   pointToWkt,
 } from "./formats.js";
-import { CONFIG_SCHEMA_NAME, CURRENT_CONFIG_VERSION } from "./constants.js";
+import {
+  CONFIG_SCHEMA_NAME,
+  CURRENT_CONFIG_VERSION,
+  DEFAULT_EDGE_THRESHOLD_METERS,
+  MAX_NAME_LENGTH,
+  clampEdgeThreshold,
+} from "./constants.js";
 
 export { CONFIG_SCHEMA_NAME, CURRENT_CONFIG_VERSION } from "./constants.js";
 
@@ -29,7 +35,7 @@ function migrateVersion1To2(config) {
         throw new Error(`Polígono ${index + 1} inválido en el archivo.`);
       }
       return {
-        ...(zone.name ? { name: String(zone.name).slice(0, 60) } : {}),
+        ...(zone.name ? { name: String(zone.name).slice(0, MAX_NAME_LENGTH) } : {}),
         zona: coordinatesToWktPolygon(coordinates),
       };
     }
@@ -40,7 +46,7 @@ function migrateVersion1To2(config) {
         throw new Error(`Círculo ${index + 1} inválido en el archivo.`);
       }
       return {
-        ...(zone.name ? { name: String(zone.name).slice(0, 60) } : {}),
+        ...(zone.name ? { name: String(zone.name).slice(0, MAX_NAME_LENGTH) } : {}),
         zona: `CIRCLE (${Number(lng)} ${Number(lat)}, ${radiusMeters})`,
       };
     }
@@ -53,7 +59,7 @@ function migrateVersion1To2(config) {
       throw new Error(`Punto ${index + 1} inválido en el archivo.`);
     }
     return {
-      ...(point.name ? { name: String(point.name).slice(0, 60) } : {}),
+      ...(point.name ? { name: String(point.name).slice(0, MAX_NAME_LENGTH) } : {}),
       punto: pointToWkt({ lat: Number(lat), lng: Number(lng) }),
     };
   });
@@ -63,9 +69,8 @@ function migrateVersion1To2(config) {
     version: 2,
     ...(config.exportedAt ? { exportedAt: config.exportedAt } : {}),
     settings: {
-      edgeThresholdMeters: Math.min(
-        10000,
-        Math.max(1, Number(config.settings?.edgeThresholdMeters) || 20),
+      edgeThresholdMeters: clampEdgeThreshold(
+        Number(config.settings?.edgeThresholdMeters) || DEFAULT_EDGE_THRESHOLD_METERS,
       ),
     },
     view: config.view ?? null,
