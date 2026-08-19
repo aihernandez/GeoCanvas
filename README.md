@@ -41,16 +41,16 @@
 ## Why this exists
 
 Preparing a geofence configuration usually means guessing coordinates, deploying them, and
-finding out later whether a device landed inside, outside, or awkwardly on the edge. GeoCanvas
-closes that loop before anything ships:
+only then finding out whether a device landed inside, outside, or right on the edge.
+GeoCanvas lets you check that before anything ships:
 
-- **Draw the zone you mean.** Polygons and circles, drawn by hand or edited as raw WKT.
-- **Place the exact point you're worried about.** Drop a marker, or generate one at an
-  exact distance and bearing from a zone's edge, inside or outside.
-- **See the verdict immediately.** Every point is classified as inside, on the edge, or
-  outside as soon as a zone or a point changes — no export-and-check round trip.
-- **Nothing to install, nothing to trust with your data.** It's a static page. Zones and
-  points live in the browser tab until you download them.
+- **Draw the zone you need.** Polygons and circles, drawn by hand or edited as raw WKT.
+- **Place points precisely.** Drop a marker, or generate one at an exact distance and
+  bearing from a zone's edge, inside or outside.
+- **See the result immediately.** Every point is classified as inside, on the edge, or
+  outside as soon as a zone or a point changes, without an export-and-check round trip.
+- **Runs entirely in the browser.** It's a static page with no backend. Zones and points
+  stay in the tab until you download them.
 
 ## See it in action
 
@@ -68,7 +68,7 @@ then opening a point's popup to read its coordinates.
 | **Points at an exact offset**     | Generate a point at a given distance and bearing from a zone's edge, inside or outside, without dragging.                                   |
 | **Draggable markers with popups** | Each marker's popup shows coordinates, distance to the nearest edge, rename and delete actions.                                             |
 | **WKT and GeoJSON both ways**     | Import or export any zone or point set as WKT, GeoJSON, or a plain coordinate list.                                                         |
-| **Full configuration files**      | Save the whole session — zones, points, view and settings — as a versioned, schema-validated JSON file.                                     |
+| **Full configuration files**      | Save the whole session (zones, points, view and settings) as a versioned, schema-validated JSON file.                                       |
 | **Optional trajectory export**    | Add timestamps and accuracy to the exported points to simulate a device moving along a path.                                                |
 | **Background classification**     | Point-in-zone checks run on a Web Worker once a session grows past 500 comparisons, off the main thread.                                    |
 
@@ -96,7 +96,7 @@ to any of the perimeter's segments.
 | ----------------------------- | -------------------- | --------------------------------- |
 | [Node.js](https://nodejs.org) | `20.19+`             | Dev server, build, tests          |
 | npm                           | bundled with Node.js | Dependency management and scripts |
-| Google Cloud API key          | —                    | Loading the Maps JavaScript API   |
+| Google Cloud API key          | n/a                  | Loading the Maps JavaScript API   |
 
 ### Run it
 
@@ -113,7 +113,7 @@ Open the URL Vite prints and select **Configure API** to enter a Google Maps API
 # Development server
 npm run dev
 
-# Production build and the OpenAI Sites artifact
+# Production build
 npm run build
 
 # Preview the Vite build
@@ -211,7 +211,6 @@ The full data flow, update cycle and module boundaries are documented in
 | Node.js                    | Publishing artifact preparation script                                |
 | Lucide 0.468.0             | Iconography loaded from a CDN                                         |
 | Google Fonts               | Manrope and DM Mono typefaces                                         |
-| OpenAI Sites               | Hosting for the built application                                     |
 
 No frontend framework, database, backend or external geospatial library is used.
 
@@ -300,7 +299,7 @@ file replaces the current map content.
 Checking **Include trajectory** before downloading adds a `trajectory` object with the
 points in list order, each carrying a timestamp (`t`) and an `accuracy_m`, meant to
 represent a device moving along a path rather than static positions. `trajectory` is
-additive — `points` is still written for flat consumers, and `trajectory` is ignored on
+additive: `points` is still written for flat consumers, and `trajectory` is ignored on
 import.
 
 The full schema reference, its constraints and how to add a future version live in
@@ -325,7 +324,7 @@ The API loads on the `weekly` channel, and libraries are requested with
 - Zones and points are never sent to a backend of GeoCanvas's own; the app has none.
 - Map data stays in the tab's memory until you download it.
 - The API key is only persisted if you turn on **Remember in this browser**, in which case
-  it's stored in `localStorage` — never in WKT, GeoJSON, or the configuration file.
+  it's stored in `localStorage`, never in WKT, GeoJSON, or the configuration file.
 - Since the key runs in the browser, protect it with HTTP referrer and API restrictions in
   Google Cloud.
 - Location is only requested when you use **My location**, and it's never added to an
@@ -348,7 +347,7 @@ maps/
 ├── docs/                     # Architecture, configuration, testing and support
 ├── e2e/                      # Playwright tests
 ├── schemas/                  # Configuration JSON Schema
-├── scripts/                  # Packaging for OpenAI Sites
+├── scripts/                  # Packaging
 ├── src/                      # Geometry, formats, UI, configuration and Worker
 ├── tests/                    # Vitest unit tests
 ├── app.js                    # Map orchestration and session state
@@ -360,8 +359,8 @@ maps/
 
 ## Limitations
 
-- Only simple polygons, circles and points are imported — no `MultiPolygon`, holes, lines
-  or routes.
+- Only simple polygons, circles and points are imported. `MultiPolygon`, holes, lines and
+  routes are not supported.
 - Polygon area and edge distance are local approximations meant for visual inspection, not
   cadastral-grade calculations.
 - Circles have no standard WKT or GeoJSON representation, hence the `CIRCLE` extension and
