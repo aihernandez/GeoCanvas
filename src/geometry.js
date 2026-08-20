@@ -131,6 +131,18 @@ export function distanceToPolygonBoundaryMeters(point, vertices) {
   return minimumDistance;
 }
 
+// Axis-aligned corners of a {north, south, east, west} box, in winding order,
+// so a rectangle can reuse every polygon algorithm (area, point-in-polygon,
+// edge distance) without a separate implementation.
+export function rectangleVertices(bounds) {
+  return [
+    { lat: bounds.north, lng: bounds.west },
+    { lat: bounds.north, lng: bounds.east },
+    { lat: bounds.south, lng: bounds.east },
+    { lat: bounds.south, lng: bounds.west },
+  ];
+}
+
 export function polygonBoundsLiteral(vertices) {
   return vertices.reduce(
     (bounds, vertex) => ({
@@ -208,6 +220,18 @@ export function pointZoneState(point, zone, edgeThresholdMeters) {
       distance: edgeDistance,
       edgeSide: null,
     };
+  }
+
+  if (zone.type === "rectangle") {
+    return pointZoneState(
+      point,
+      {
+        type: "polygon",
+        vertices: rectangleVertices(zone.bounds),
+        bounds: zone.bounds,
+      },
+      edgeThresholdMeters,
+    );
   }
 
   const boundsDistance = distanceToBoundsMeters(point, zone.bounds);

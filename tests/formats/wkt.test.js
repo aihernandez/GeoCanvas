@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  parsePointsGeoJson,
-  parsePointsWkt,
-  parseZonesGeoJson,
-  parseZonesWkt,
-  zoneDescriptorToEditableWkt,
-  zoneDescriptorToGeoJson,
-} from "../src/formats.js";
+import { parsePointsWkt, parseZonesWkt } from "../../src/formats/wkt.js";
 
 describe("WKT", () => {
   it("acepta un objeto JSON con nombre y una zona", () => {
@@ -28,6 +21,21 @@ describe("WKT", () => {
     });
   });
 
+  it("acepta rectángulos GeoCanvas", () => {
+    const [zone] = parseZonesWkt("RECTANGLE (-99.2 19.4, -99.1 19.5)");
+    expect(zone).toEqual({
+      type: "rectangle",
+      name: null,
+      bounds: { north: 19.5, south: 19.4, east: -99.1, west: -99.2 },
+    });
+  });
+
+  it("rechaza un rectángulo con esquinas invertidas", () => {
+    expect(() => parseZonesWkt("RECTANGLE (-99.1 19.5, -99.2 19.4)")).toThrow(
+      /Rectángulo inválido/,
+    );
+  });
+
   it("acepta puntos con claves simples sin comillas", () => {
     const [point] = parsePointsWkt(
       '{ name: "Equipo 01", punto: "POINT (-99.133209 19.432608)" }',
@@ -42,39 +50,5 @@ describe("WKT", () => {
     expect(() => parseZonesWkt("POLYGON ((-99.14 19.43, -99.13 19.44))")).toThrow(
       /3 vértices/,
     );
-  });
-});
-
-describe("GeoJSON", () => {
-  it("reconstruye círculos desde sus propiedades", () => {
-    const descriptor = {
-      type: "circle",
-      name: "Cobertura",
-      center: { lat: 19.432608, lng: -99.133209 },
-      radiusMeters: 250,
-    };
-    const feature = zoneDescriptorToGeoJson(descriptor);
-    const [parsed] = parseZonesGeoJson(JSON.stringify(feature));
-    expect(parsed).toEqual(descriptor);
-    expect(zoneDescriptorToEditableWkt(parsed)).toContain("CIRCLE");
-  });
-
-  it("lee colecciones de puntos", () => {
-    const [point] = parsePointsGeoJson(
-      JSON.stringify({
-        type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            properties: { name: "Equipo 01" },
-            geometry: {
-              type: "Point",
-              coordinates: [-99.133209, 19.432608],
-            },
-          },
-        ],
-      }),
-    );
-    expect(point.name).toBe("Equipo 01");
   });
 });

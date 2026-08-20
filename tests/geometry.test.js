@@ -6,6 +6,8 @@ import {
   pointInPolygon,
   polygonAreaSquareMeters,
   polygonBoundsLiteral,
+  pointZoneState,
+  rectangleVertices,
   transformVerticesToBounds,
 } from "../src/geometry.js";
 
@@ -135,5 +137,31 @@ describe("geometry", () => {
     const collapsedBounds = { ...sourceBounds, east: sourceBounds.west };
 
     expect(transformVerticesToBounds(square, sourceBounds, collapsedBounds)).toBeNull();
+  });
+
+  it("convierte los límites de un rectángulo en sus 4 esquinas", () => {
+    const bounds = { north: 19.44, south: 19.43, east: -99.13, west: -99.14 };
+    expect(rectangleVertices(bounds)).toEqual([
+      { lat: 19.44, lng: -99.14 },
+      { lat: 19.44, lng: -99.13 },
+      { lat: 19.43, lng: -99.13 },
+      { lat: 19.43, lng: -99.14 },
+    ]);
+  });
+
+  it("clasifica un rectángulo igual que el polígono equivalente", () => {
+    const bounds = polygonBoundsLiteral(square);
+    const rectangleZone = { type: "rectangle", bounds };
+    const polygonZone = { type: "polygon", vertices: square, bounds };
+
+    const inside = { lat: 19.435, lng: -99.135 };
+    const outside = { lat: 20, lng: -100 };
+
+    expect(pointZoneState(inside, rectangleZone, 20)).toEqual(
+      pointZoneState(inside, polygonZone, 20),
+    );
+    expect(pointZoneState(outside, rectangleZone, 20)).toEqual(
+      pointZoneState(outside, polygonZone, 20),
+    );
   });
 });

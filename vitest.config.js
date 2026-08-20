@@ -7,7 +7,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
-      include: ["src/geometry.js", "src/formats.js", "src/configuration.js"],
+      include: ["src/geometry.js", "src/formats/**/*.js", "src/configuration.js"],
       thresholds: {
         lines: 75,
         functions: 80,

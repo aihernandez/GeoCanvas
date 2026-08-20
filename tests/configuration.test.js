@@ -65,6 +65,20 @@ describe("configuration schema and migrations", () => {
     expect(normalized.points[0].position.lat).toBe(19.4354);
   });
 
+  it("acepta zonas rectángulo en el esquema actual", () => {
+    const withRectangle = {
+      ...version2Configuration(),
+      zones: [{ name: "Bodega", zona: "RECTANGLE (-99.2 19.4, -99.1 19.5)" }],
+    };
+    expect(assertValidConfiguration(withRectangle)).toBeTruthy();
+    const normalized = normalizeConfiguration(withRectangle);
+    expect(normalized.zones[0]).toEqual({
+      type: "rectangle",
+      name: "Bodega",
+      bounds: { north: 19.5, south: 19.4, east: -99.1, west: -99.2 },
+    });
+  });
+
   it("rechaza propiedades desconocidas y umbrales inválidos", () => {
     const invalid = {
       ...version2Configuration(),
