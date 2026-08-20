@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { FORMATS, getFormat } from "../../src/formats/index.js";
 
 describe("format registry", () => {
-  it("registra wkt, geojson y kml", () => {
+  it("registers wkt, geojson, and kml", () => {
     expect(FORMATS.map((format) => format.id)).toEqual(["wkt", "geojson", "kml"]);
   });
 
-  it("resuelve un formato por id", () => {
+  it("resolves a format by id", () => {
     expect(getFormat("kml").label).toBe("KML");
   });
 
-  it("rechaza un formato desconocido", () => {
-    expect(() => getFormat("shapefile")).toThrow(/Formato desconocido/);
+  it("rejects an unknown format", () => {
+    expect(() => getFormat("shapefile")).toThrow(/Unknown format/);
   });
 });

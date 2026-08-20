@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe("point status engine", () => {
-  it("usa la ruta síncrona cuando Worker no está disponible", () => {
+  it("uses the synchronous path when Worker is unavailable", () => {
     delete globalThis.Worker;
     const engine = createPointStatusEngine();
     const result = engine.evaluate(
@@ -31,7 +31,7 @@ describe("point status engine", () => {
     expect(engine.usesWorker()).toBe(false);
   });
 
-  it("crea el Worker de forma diferida solamente para cargas grandes", () => {
+  it("lazily creates the Worker only for large workloads", () => {
     const postMessage = vi.fn();
     const terminate = vi.fn();
     globalThis.Worker = class {

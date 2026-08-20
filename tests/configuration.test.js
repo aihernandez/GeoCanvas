@@ -15,13 +15,13 @@ function version2Configuration() {
     view: null,
     zones: [
       {
-        name: "Planta",
+        name: "Plant",
         zona: "CIRCLE (-99.13 19.43, 500)",
       },
     ],
     points: [
       {
-        name: "Equipo 01",
+        name: "Unit 01",
         punto: "POINT (-99.13 19.4354)",
       },
     ],
@@ -29,25 +29,25 @@ function version2Configuration() {
 }
 
 describe("configuration schema and migrations", () => {
-  it("valida una configuración actual", () => {
+  it("validates a current configuration", () => {
     expect(assertValidConfiguration(version2Configuration())).toBeTruthy();
   });
 
-  it("migra la versión 1 a la versión actual sin mutar el original", () => {
+  it("migrates version 1 to the current version without mutating the original", () => {
     const legacy = {
       schema: "geocanvas-map-config",
       version: 1,
       zones: [
         {
           type: "circle",
-          name: "Planta",
+          name: "Plant",
           center: [-99.13, 19.43],
           radiusMeters: 500,
         },
       ],
       points: [
         {
-          name: "Equipo 01",
+          name: "Unit 01",
           coordinates: [-99.13, 19.4354],
         },
       ],
@@ -59,53 +59,53 @@ describe("configuration schema and migrations", () => {
     expect(legacy.version).toBe(1);
   });
 
-  it("normaliza la configuración a descriptores del mapa", () => {
+  it("normalizes the configuration into map descriptors", () => {
     const normalized = normalizeConfiguration(version2Configuration());
     expect(normalized.zones[0].type).toBe("circle");
     expect(normalized.points[0].position.lat).toBe(19.4354);
   });
 
-  it("acepta zonas rectángulo en el esquema actual", () => {
+  it("accepts rectangle zones in the current schema", () => {
     const withRectangle = {
       ...version2Configuration(),
-      zones: [{ name: "Bodega", zona: "RECTANGLE (-99.2 19.4, -99.1 19.5)" }],
+      zones: [{ name: "Warehouse", zona: "RECTANGLE (-99.2 19.4, -99.1 19.5)" }],
     };
     expect(assertValidConfiguration(withRectangle)).toBeTruthy();
     const normalized = normalizeConfiguration(withRectangle);
     expect(normalized.zones[0]).toEqual({
       type: "rectangle",
-      name: "Bodega",
+      name: "Warehouse",
       bounds: { north: 19.5, south: 19.4, east: -99.1, west: -99.2 },
     });
   });
 
-  it("acepta clusterPoints como aditivo y opcional", () => {
+  it("accepts clusterPoints as additive and optional", () => {
     expect(
       assertValidConfiguration({
         ...version2Configuration(),
         settings: { edgeThresholdMeters: 20, clusterPoints: true },
       }),
     ).toBeTruthy();
-    // Los archivos sin el campo (versiones anteriores a esta funcionalidad)
-    // siguen siendo válidos: es opcional, no requiere una versión nueva.
+    // Files without the field (versions predating this feature) remain
+    // valid: it's optional and doesn't require a new version.
     expect(assertValidConfiguration(version2Configuration())).toBeTruthy();
   });
 
-  it("rechaza propiedades desconocidas y umbrales inválidos", () => {
+  it("rejects unknown properties and invalid thresholds", () => {
     const invalid = {
       ...version2Configuration(),
       settings: { edgeThresholdMeters: 0 },
       unexpected: true,
     };
-    expect(() => assertValidConfiguration(invalid)).toThrow(/Configuración inválida/);
+    expect(() => assertValidConfiguration(invalid)).toThrow(/Invalid configuration/);
   });
 
-  it("rechaza versiones futuras", () => {
+  it("rejects future versions", () => {
     expect(() =>
       migrateConfiguration({
         ...version2Configuration(),
         version: CURRENT_CONFIG_VERSION + 1,
       }),
-    ).toThrow(/no es compatible/);
+    ).toThrow(/is not compatible/);
   });
 });

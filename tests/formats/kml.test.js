@@ -9,10 +9,10 @@ import {
 } from "../../src/formats/kml.js";
 
 describe("KML", () => {
-  it("reconstruye un polígono desde su Placemark", () => {
+  it("rebuilds a polygon from its Placemark", () => {
     const descriptor = {
       type: "polygon",
-      name: "Zona Norte",
+      name: "North Zone",
       coordinates: [
         { lat: 19.43, lng: -99.14 },
         { lat: 19.44, lng: -99.13 },
@@ -24,10 +24,10 @@ describe("KML", () => {
     expect(parsed).toEqual(descriptor);
   });
 
-  it("reconstruye círculos desde ExtendedData", () => {
+  it("rebuilds circles from ExtendedData", () => {
     const descriptor = {
       type: "circle",
-      name: "Cobertura",
+      name: "Coverage",
       center: { lat: 19.432608, lng: -99.133209 },
       radiusMeters: 250,
     };
@@ -36,10 +36,10 @@ describe("KML", () => {
     expect(parsed).toEqual(descriptor);
   });
 
-  it("reconstruye rectángulos desde ExtendedData", () => {
+  it("rebuilds rectangles from ExtendedData", () => {
     const descriptor = {
       type: "rectangle",
-      name: "Bodega",
+      name: "Warehouse",
       bounds: { north: 19.5, south: 19.4, east: -99.1, west: -99.2 },
     };
     const placemark = zoneDescriptorToKml(descriptor);
@@ -48,27 +48,27 @@ describe("KML", () => {
     expect(parsed).toEqual(descriptor);
   });
 
-  it("rechaza un rectángulo con esquinas invertidas", () => {
+  it("rejects a rectangle with inverted corners", () => {
     const badPlacemark = zoneDescriptorToKml({
       type: "rectangle",
-      name: "Bodega",
+      name: "Warehouse",
       bounds: { north: 19.4, south: 19.5, east: -99.1, west: -99.2 },
     });
-    expect(() => parseZonesKml(badPlacemark)).toThrow(/Rectángulo KML inválido/);
+    expect(() => parseZonesKml(badPlacemark)).toThrow(/Invalid KML rectangle/);
   });
 
-  it("lee puntos desde Placemark > Point", () => {
+  it("reads points from Placemark > Point", () => {
     const document = pointsToKmlDocument([
-      { name: "Equipo 01", position: { lat: 19.432608, lng: -99.133209 } },
+      { name: "Unit 01", position: { lat: 19.432608, lng: -99.133209 } },
     ]);
     const [point] = parsePointsKml(document);
     expect(point).toEqual({
-      name: "Equipo 01",
+      name: "Unit 01",
       position: { lat: 19.432608, lng: -99.133209 },
     });
   });
 
-  it("acepta un Placemark suelto sin envoltorio <kml>", () => {
+  it("accepts a loose Placemark without a <kml> wrapper", () => {
     const placemark = pointDescriptorToKml({
       name: null,
       position: { lat: 19.4, lng: -99.05 },
@@ -78,7 +78,7 @@ describe("KML", () => {
     expect(point.position).toEqual({ lat: 19.4, lng: -99.05 });
   });
 
-  it("rechaza un polígono con menos de tres vértices", () => {
+  it("rejects a polygon with fewer than three vertices", () => {
     const badDocument = zonesToKmlDocument([
       {
         type: "polygon",
@@ -89,6 +89,6 @@ describe("KML", () => {
         ],
       },
     ]);
-    expect(() => parseZonesKml(badDocument)).toThrow(/3 vértices/);
+    expect(() => parseZonesKml(badDocument)).toThrow(/3 vertices/);
   });
 });

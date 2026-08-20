@@ -19,7 +19,7 @@ const square = [
 ];
 
 describe("geometry", () => {
-  it("calcula distancias geodésicas en metros", () => {
+  it("computes geodesic distances in meters", () => {
     const meters = distanceMeters(
       { lat: 19.432608, lng: -99.133209 },
       { lat: 19.433608, lng: -99.133209 },
@@ -28,12 +28,12 @@ describe("geometry", () => {
     expect(meters).toBeLessThan(112);
   });
 
-  it("clasifica puntos interiores y exteriores de un polígono", () => {
+  it("classifies points inside and outside a polygon", () => {
     expect(pointInPolygon({ lat: 19.435, lng: -99.135 }, square)).toBe(true);
     expect(pointInPolygon({ lat: 19.45, lng: -99.135 }, square)).toBe(false);
   });
 
-  it("mantiene la prioridad dentro sobre orilla y fuera", () => {
+  it("keeps inside priority over edge and outside", () => {
     const zones = [
       {
         type: "polygon",
@@ -54,7 +54,7 @@ describe("geometry", () => {
     expect(result.status).toBe("inside");
   });
 
-  it("detecta la banda configurable de proximidad", () => {
+  it("detects the configurable proximity band", () => {
     const zone = {
       type: "circle",
       center: { lat: 19.432608, lng: -99.133209 },
@@ -71,7 +71,7 @@ describe("geometry", () => {
     expect(result.edgeSide).toBe("outside");
   });
 
-  it("descarta con rapidez puntos alejados del bounding box", () => {
+  it("quickly discards points far from the bounding box", () => {
     const [result] = evaluatePointsAgainstZones(
       [{ id: "far", position: { lat: 20, lng: -100 } }],
       [
@@ -86,10 +86,10 @@ describe("geometry", () => {
     expect(result).toMatchObject({ status: "outside", distance: Infinity });
   });
 
-  it("calcula un área positiva para polígonos", () => {
+  it("computes a positive area for polygons", () => {
     expect(polygonAreaSquareMeters(square)).toBeGreaterThan(1_000_000);
   });
-  it("mueve un poligono usando siempre la instantanea original", () => {
+  it("moves a polygon always using the original snapshot", () => {
     const sourceBounds = polygonBoundsLiteral(square);
     const targetBounds = {
       north: sourceBounds.north + 1,
@@ -111,7 +111,7 @@ describe("geometry", () => {
     expect(square[0]).toEqual({ lat: 19.43, lng: -99.14 });
   });
 
-  it("escala un poligono al nuevo bounding box", () => {
+  it("scales a polygon to the new bounding box", () => {
     const sourceBounds = polygonBoundsLiteral(square);
     const targetBounds = {
       north: sourceBounds.south + 0.02,
@@ -132,14 +132,14 @@ describe("geometry", () => {
     expect(transformed[3].lng).toBeCloseTo(-99.14);
   });
 
-  it("ignora bounding boxes transitorios degenerados", () => {
+  it("ignores degenerate transient bounding boxes", () => {
     const sourceBounds = polygonBoundsLiteral(square);
     const collapsedBounds = { ...sourceBounds, east: sourceBounds.west };
 
     expect(transformVerticesToBounds(square, sourceBounds, collapsedBounds)).toBeNull();
   });
 
-  it("convierte los límites de un rectángulo en sus 4 esquinas", () => {
+  it("converts a rectangle's bounds into its 4 corners", () => {
     const bounds = { north: 19.44, south: 19.43, east: -99.13, west: -99.14 };
     expect(rectangleVertices(bounds)).toEqual([
       { lat: 19.44, lng: -99.14 },
@@ -149,7 +149,7 @@ describe("geometry", () => {
     ]);
   });
 
-  it("clasifica un rectángulo igual que el polígono equivalente", () => {
+  it("classifies a rectangle the same as the equivalent polygon", () => {
     const bounds = polygonBoundsLiteral(square);
     const rectangleZone = { type: "rectangle", bounds };
     const polygonZone = { type: "polygon", vertices: square, bounds };

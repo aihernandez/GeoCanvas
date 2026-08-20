@@ -7,10 +7,10 @@ import {
 } from "../../src/formats/geojson.js";
 
 describe("GeoJSON", () => {
-  it("reconstruye círculos desde sus propiedades", () => {
+  it("rebuilds circles from their properties", () => {
     const descriptor = {
       type: "circle",
-      name: "Cobertura",
+      name: "Coverage",
       center: { lat: 19.432608, lng: -99.133209 },
       radiusMeters: 250,
     };
@@ -20,10 +20,10 @@ describe("GeoJSON", () => {
     expect(zoneDescriptorToEditableWkt(parsed)).toContain("CIRCLE");
   });
 
-  it("reconstruye rectángulos desde sus propiedades", () => {
+  it("rebuilds rectangles from their properties", () => {
     const descriptor = {
       type: "rectangle",
-      name: "Bodega",
+      name: "Warehouse",
       bounds: { north: 19.5, south: 19.4, east: -99.1, west: -99.2 },
     };
     const feature = zoneDescriptorToGeoJson(descriptor);
@@ -33,23 +33,25 @@ describe("GeoJSON", () => {
     expect(zoneDescriptorToEditableWkt(parsed)).toContain("RECTANGLE");
   });
 
-  it("rechaza un rectángulo sin bounds válidos", () => {
+  it("rejects a rectangle without valid bounds", () => {
     const feature = {
       type: "Feature",
-      properties: { shape: "Rectangle", name: "Bodega" },
+      properties: { shape: "Rectangle", name: "Warehouse" },
       geometry: { type: "Polygon", coordinates: [] },
     };
-    expect(() => parseZonesGeoJson(JSON.stringify(feature))).toThrow(/bounds válidos/);
+    expect(() => parseZonesGeoJson(JSON.stringify(feature))).toThrow(
+      /has no valid bounds/,
+    );
   });
 
-  it("lee colecciones de puntos", () => {
+  it("reads point collections", () => {
     const [point] = parsePointsGeoJson(
       JSON.stringify({
         type: "FeatureCollection",
         features: [
           {
             type: "Feature",
-            properties: { name: "Equipo 01" },
+            properties: { name: "Unit 01" },
             geometry: {
               type: "Point",
               coordinates: [-99.133209, 19.432608],
@@ -58,6 +60,6 @@ describe("GeoJSON", () => {
         ],
       }),
     );
-    expect(point.name).toBe("Equipo 01");
+    expect(point.name).toBe("Unit 01");
   });
 });
