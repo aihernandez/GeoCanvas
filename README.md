@@ -16,7 +16,7 @@
 
 </div>
 
-<img alt="The GeoCanvas map editor: a drawn polygon with its resize handles, a circle, three points colored by status, and the inspector panel showing the selected zone's WKT" src="docs/assets/screenshot-lab.png">
+<img alt="The GeoCanvas map editor: a polygon, a circle, a selected rectangle with its native resize handles, three points colored by status, and the inspector panel showing the rectangle's RECTANGLE WKT" src="docs/assets/screenshot-lab.png">
 
 ---
 
@@ -44,7 +44,8 @@ Preparing a geofence configuration usually means guessing coordinates, deploying
 only then finding out whether a device landed inside, outside, or right on the edge.
 GeoCanvas lets you check that before anything ships:
 
-- **Draw the zone you need.** Polygons and circles, drawn by hand or edited as raw WKT.
+- **Draw the zone you need.** Polygons, circles and rectangles, drawn by hand or edited as
+  raw WKT.
 - **Place points precisely.** Drop a marker, or generate one at an exact distance and
   bearing from a zone's edge, inside or outside.
 - **See the result immediately.** Every point is classified as inside, on the edge, or
@@ -54,23 +55,23 @@ GeoCanvas lets you check that before anything ships:
 
 ## See it in action
 
-Importing a zone and a few points, inspecting a selected polygon's resize handles and WKT,
-then opening a point's popup to read its coordinates.
+Importing zones and points as KML, inspecting a selected rectangle's native handles and
+RECTANGLE WKT, then opening a point's popup to read its coordinates.
 
-![Walking through GeoCanvas: importing zones and points, inspecting a polygon, and opening a point popup](docs/assets/geocanvas-walkthrough.gif)
+![Walking through GeoCanvas: importing a KML document with a polygon, circle and rectangle, inspecting the rectangle, and opening a point popup](docs/assets/geocanvas-walkthrough.gif)
 
 ## Features
 
-|                                   |                                                                                                                                             |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Polygons and circles**          | Draw by clicking, finish with double-click or `Enter`, then drag, resize or edit vertices.                                                  |
-| **Resize handles**                | Selecting a shape shows a bounding box with handles: drag a handle to scale, drag the body to move, click once to switch to vertex editing. |
-| **Points at an exact offset**     | Generate a point at a given distance and bearing from a zone's edge, inside or outside, without dragging.                                   |
-| **Draggable markers with popups** | Each marker's popup shows coordinates, distance to the nearest edge, rename and delete actions.                                             |
-| **WKT and GeoJSON both ways**     | Import or export any zone or point set as WKT, GeoJSON, or a plain coordinate list.                                                         |
-| **Full configuration files**      | Save the whole session (zones, points, view and settings) as a versioned, schema-validated JSON file.                                       |
-| **Optional trajectory export**    | Add timestamps and accuracy to the exported points to simulate a device moving along a path.                                                |
-| **Background classification**     | Point-in-zone checks run on a Web Worker once a session grows past 500 comparisons, off the main thread.                                    |
+|                                      |                                                                                                                                                |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Polygons, circles and rectangles** | Draw by clicking, finish with double-click or `Enter`, then drag, resize or edit vertices. Rectangles resize from their native corner handles. |
+| **Resize handles**                   | Selecting a polygon shows a bounding box with handles: drag a handle to scale, drag the body to move, click once to switch to vertex editing.  |
+| **Points at an exact offset**        | Generate a point at a given distance and bearing from a zone's edge, inside or outside, without dragging.                                      |
+| **Draggable markers with popups**    | Each marker's popup shows coordinates, distance to the nearest edge, rename and delete actions.                                                |
+| **WKT, GeoJSON and KML**             | Import or export any zone or point set as WKT, GeoJSON, KML, or a plain coordinate list.                                                       |
+| **Full configuration files**         | Save the whole session (zones, points, view and settings) as a versioned, schema-validated JSON file.                                          |
+| **Optional trajectory export**       | Add timestamps and accuracy to the exported points to simulate a device moving along a path.                                                   |
+| **Background classification**        | Point-in-zone checks run on a Web Worker once a session grows past 500 comparisons, off the main thread.                                       |
 
 ## Point states
 
@@ -85,8 +86,8 @@ the interface accepts values from **1 to 10,000 meters**.
 | ⚪ **Unassigned** | No zones exist yet to evaluate the point against.                                        |
 
 If zones overlap, the priority is `Inside > On edge > Outside`. For circles the distance
-compares the point to the center against the radius; for polygons it's the minimum distance
-to any of the perimeter's segments.
+compares the point to the center against the radius; for polygons and rectangles it's the
+minimum distance to any of the perimeter's segments.
 
 ## Quick start
 
@@ -134,8 +135,8 @@ npm run test:e2e
 npm run check
 ```
 
-Vitest covers geometry rules, WKT/GeoJSON conversion, JSON Schema validation, migrations,
-and the sync/Worker classification split. Playwright confirms the app boots, and that the
+Vitest covers geometry rules, WKT/GeoJSON/KML conversion, JSON Schema validation,
+migrations, and the sync/Worker classification split. Playwright confirms the app boots, and that the
 API, data and help flows open and produce a valid configuration. Both run in
 `.github/workflows/ci.yml` on every push and pull request wherever the repository is hosted
 on or mirrored to GitHub. Commands, thresholds and manual Google Maps checks are detailed in
@@ -163,8 +164,8 @@ flowchart LR
         direction TB
         GEO["geometry.js
         distances, area, point-in-polygon"]
-        FMT["formats.js
-        WKT / GeoJSON <-> objects"]
+        FMT["formats/
+        one strategy module per format (WKT, GeoJSON, KML)"]
         CFG["configuration.js
         migrate + validate JSON Schema"]
         UIH["ui.js + keyed-list.js
@@ -183,6 +184,11 @@ flowchart LR
     app --> UIH
     app --> PSC
 ```
+
+Each import/export format is a self-contained module in `src/formats/` exporting
+`parseZonesText`/`parsePointsText`, registered in `src/formats/index.js`. `app.js` resolves
+the active format through `getFormat(state.dataFormat)` instead of branching on the format
+name, so adding a format is additive: a new file plus one line in the registry.
 
 Classification runs synchronously by default and moves to a lazily loaded Web Worker past
 500 point-zone comparisons, with the same implementation on both paths. Ajv and the JSON
@@ -211,13 +217,19 @@ The full data flow, update cycle and module boundaries are documented in
 | Node.js                    | Publishing artifact preparation script                                |
 | Lucide 0.468.0             | Iconography loaded from a CDN                                         |
 | Google Fonts               | Manrope and DM Mono typefaces                                         |
+| KML                        | Zone and point import/export, parsed and generated without a library  |
 
 No frontend framework, database, backend or external geospatial library is used.
 
 ## Data formats
 
-WKT and GeoJSON coordinates follow the `longitude latitude` order, and every coordinate
-shown or exported is rounded to six decimals.
+WKT, GeoJSON and KML coordinates follow the `longitude latitude` order, and every
+coordinate shown or exported is rounded to six decimals. Neither WKT, GeoJSON nor KML
+define a native circle (center and radius) or the axis-aligned rectangle GeoCanvas draws,
+so both are GeoCanvas extensions, consistent across all three formats: a circle carries its
+center and radius, a rectangle carries its `north`/`south`/`east`/`west` bounds, and both
+are also exchanged as an approximated polygon so the geometry still renders in tools that
+don't know the extension.
 
 <details>
 <summary><strong>Named WKT zones and points</strong></summary>
@@ -231,7 +243,8 @@ WKT text under `zona`:
     "name": "North Zone",
     "zona": "POLYGON ((-99.170379 19.519713, -99.244537 19.478288, -99.195442 19.464369, -99.154243 19.497383, -99.170379 19.519713))"
   },
-  { "name": "Coverage 01", "zona": "CIRCLE (-99.133209 19.432608, 250)" }
+  { "name": "Coverage 01", "zona": "CIRCLE (-99.133209 19.432608, 250)" },
+  { "name": "Warehouse", "zona": "RECTANGLE (-99.14 19.43, -99.13 19.44)" }
 ]
 ```
 
@@ -245,8 +258,9 @@ The importer accepts a JSON array or a single object, unquoted `name`/`zona`/`pu
 plain WKT with no name, several WKT geometries one per line, and the legacy
 `@name="Name"; WKT` format.
 
-`CIRCLE (longitude latitude, radius_meters)` is a GeoCanvas extension, since WKT has no
-standard circle geometry defined by center and radius.
+`CIRCLE (longitude latitude, radius_meters)` and `RECTANGLE (west south, east north)` are
+GeoCanvas extensions, since WKT has neither a circle defined by center and radius nor a
+rectangle defined by its bounds.
 
 </details>
 
@@ -265,6 +279,48 @@ are read from `properties.name`. Circles are exchanged as an approximated 72-seg
   "radiusMeters": 250
 }
 ```
+
+Rectangles are exchanged the same way, as a 4-vertex `Polygon` plus a `bounds` array in
+`[west, south, east, north]` order:
+
+```json
+{
+  "name": "Warehouse",
+  "shape": "Rectangle",
+  "bounds": [-99.14, 19.43, -99.13, 19.44]
+}
+```
+
+</details>
+
+<details>
+<summary><strong>KML</strong></summary>
+
+Zones and points are both `Placemark` elements: a polygon or rectangle uses `Polygon`, a
+point uses `Point`, and a circle or rectangle also carries an `ExtendedData` block so the
+exact geometry survives the round trip:
+
+```xml
+<Placemark>
+  <name>Coverage 01</name>
+  <ExtendedData>
+    <Data name="shape"><value>Circle</value></Data>
+    <Data name="centerLng"><value>-99.133209</value></Data>
+    <Data name="centerLat"><value>19.432608</value></Data>
+    <Data name="radiusMeters"><value>250</value></Data>
+  </ExtendedData>
+  <Polygon>
+    <outerBoundaryIs>
+      <LinearRing>
+        <coordinates>-99.133209,19.434854,0 ...</coordinates>
+      </LinearRing>
+    </outerBoundaryIs>
+  </Polygon>
+</Placemark>
+```
+
+KML is parsed and generated with a small regex-based reader built for this shape of
+document, not a general XML parser, so it stays dependency-free like the WKT reader.
 
 </details>
 
@@ -345,11 +401,26 @@ The API loads on the `weekly` channel, and libraries are requested with
 maps/
 ├── .github/                  # CI and automated updates
 ├── docs/                     # Architecture, configuration, testing and support
-├── e2e/                      # Playwright tests
+├── e2e/                      # Playwright tests and the fake Google Maps SDK
 ├── schemas/                  # Configuration JSON Schema
 ├── scripts/                  # Packaging
-├── src/                      # Geometry, formats, UI, configuration and Worker
-├── tests/                    # Vitest unit tests
+├── src/
+│   ├── formats/               # One module per import/export format, plus the registry
+│   │   ├── index.js           # FORMATS list and getFormat(id)
+│   │   ├── shared.js          # Helpers shared across formats
+│   │   ├── wkt.js
+│   │   ├── geojson.js
+│   │   └── kml.js
+│   ├── formats.js             # Barrel re-exporting src/formats/index.js
+│   ├── geometry.js            # Distances, area, point-in-shape, proximity
+│   ├── configuration.js       # Migrate + validate the full config file
+│   ├── ui.js, keyed-list.js   # DOM helpers and list reconciliation
+│   └── point-status-client.js, point-status.worker.js
+├── tests/
+│   ├── formats/                # One test file per format, mirroring src/formats/
+│   ├── geometry.test.js
+│   ├── configuration.test.js
+│   └── point-status-client.test.js
 ├── app.js                    # Map orchestration and session state
 ├── index.html                # Interface and modals
 ├── styles.css                # Visual design and responsive layout
@@ -359,12 +430,12 @@ maps/
 
 ## Limitations
 
-- Only simple polygons, circles and points are imported. `MultiPolygon`, holes, lines and
-  routes are not supported.
-- Polygon area and edge distance are local approximations meant for visual inspection, not
-  cadastral-grade calculations.
-- Circles have no standard WKT or GeoJSON representation, hence the `CIRCLE` extension and
-  the extra GeoJSON properties.
+- Only simple polygons, circles, rectangles and points are imported. `MultiPolygon`, holes,
+  lines and routes are not supported.
+- Polygon, circle and rectangle area and edge distance are local approximations meant for
+  visual inspection, not cadastral-grade calculations.
+- Circles and rectangles have no standard WKT, GeoJSON or KML representation, hence the
+  `CIRCLE`/`RECTANGLE` WKT extensions and the extra GeoJSON/KML properties.
 - Nothing autosaves: download the configuration to keep and later restore your work.
 
 ## License
