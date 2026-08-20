@@ -1,3 +1,5 @@
+import { getNumberLocale } from "./i18n.js";
+
 export const ROUND_DIGITS = 6;
 export const CIRCLE_SEGMENTS = 72;
 
@@ -335,18 +337,18 @@ function formatKilometers(meters) {
 
 export function formatDistance(meters) {
   if (meters >= 1000) return formatKilometers(meters);
-  return `${Math.round(meters).toLocaleString("es-MX")} m`;
+  return `${Math.round(meters).toLocaleString(getNumberLocale())} m`;
 }
 
 export function formatEdgeDistance(meters) {
   if (meters >= 1000) return formatKilometers(meters);
   const rounded = Number(meters.toFixed(meters < 100 ? 1 : 0));
-  return `${rounded.toLocaleString("es-MX")} m`;
+  return `${rounded.toLocaleString(getNumberLocale())} m`;
 }
 
 export function formatArea(squareMeters) {
   if (squareMeters >= 1_000_000) {
     return `${(squareMeters / 1_000_000).toFixed(2)} km²`;
   }
-  return `${Math.round(squareMeters).toLocaleString("es-MX")} m²`;
+  return `${Math.round(squareMeters).toLocaleString(getNumberLocale())} m²`;
 }

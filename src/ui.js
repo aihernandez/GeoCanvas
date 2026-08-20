@@ -1,3 +1,5 @@
+import { t } from "./i18n.js";
+
 export const $ = (selector, root = document) => root.querySelector(selector);
 
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -45,7 +47,7 @@ export function showToast(message, icon = "check") {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
 }
 
-export async function copyText(text, successMessage = "Copiado al portapapeles") {
+export async function copyText(text, successMessage = t("ui.copiedToClipboard")) {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);

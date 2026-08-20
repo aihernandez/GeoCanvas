@@ -5,6 +5,7 @@ import {
   rectangleVertices,
   roundCoordinate,
 } from "../geometry.js";
+import { t } from "../i18n.js";
 import { removeClosingCoordinate } from "./shared.js";
 
 const ZONE_SHAPE_NAMES = {
@@ -31,7 +32,7 @@ export function zoneDescriptorToGeoJson(zone) {
       roundCoordinate(zone.center.lat),
     ];
     properties.radiusMeters = roundCoordinate(zone.radiusMeters);
-    properties.note = `Círculo aproximado con ${CIRCLE_SEGMENTS} segmentos`;
+    properties.note = t("geojson.circleNote", { segments: CIRCLE_SEGMENTS });
   }
 
   if (zone.type === "rectangle") {
@@ -64,115 +65,117 @@ function normalizeGeoJsonFeatures(text, label) {
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error(`${label}: el contenido GeoJSON no es JSON válido.`);
+    throw new Error(t("geojson.invalidJsonContent", { label }));
   }
   if (value.type === "FeatureCollection" && Array.isArray(value.features)) {
     return value.features;
   }
   if (value.type === "Feature") return [value];
   if (Array.isArray(value)) return value;
-  throw new Error(`${label}: usa un Feature o FeatureCollection.`);
+  throw new Error(t("geojson.useFeatureOrCollection", { label }));
 }
 
 export function parseZonesGeoJson(text) {
-  return normalizeGeoJsonFeatures(text, "Zonas").map((feature, index) => {
-    const properties = feature.properties ?? {};
-    const shapeType = String(properties.shape ?? "").toLowerCase();
-    if (shapeType === "circle") {
-      const center = properties.center;
-      const radiusMeters = Number(properties.radiusMeters);
-      if (
-        !Array.isArray(center) ||
-        center.length < 2 ||
-        ![center[0], center[1], radiusMeters].every(Number.isFinite) ||
-        radiusMeters <= 0
-      ) {
-        throw new Error(`Círculo GeoJSON ${index + 1} sin centro o radio válido.`);
-      }
-      return {
-        type: "circle",
-        name: properties.name ?? null,
-        center: { lat: Number(center[1]), lng: Number(center[0]) },
-        radiusMeters,
-      };
-    }
-
-    if (shapeType === "rectangle") {
-      const bounds = properties.bounds;
-      if (
-        !Array.isArray(bounds) ||
-        bounds.length < 4 ||
-        !bounds.every(Number.isFinite)
-      ) {
-        throw new Error(`Rectángulo GeoJSON ${index + 1} sin bounds válidos.`);
-      }
-      const [west, south, east, north] = bounds.map(Number);
-      if (east <= west || north <= south) {
-        throw new Error(`Rectángulo GeoJSON ${index + 1} sin bounds válidos.`);
-      }
-      return {
-        type: "rectangle",
-        name: properties.name ?? null,
-        bounds: { north, south, east, west },
-      };
-    }
-
-    if (feature.geometry?.type !== "Polygon") {
-      throw new Error(
-        `La zona GeoJSON ${index + 1} no es Polygon, Circle ni Rectangle.`,
-      );
-    }
-    const ring = feature.geometry.coordinates?.[0];
-    if (!Array.isArray(ring)) {
-      throw new Error(`El polígono GeoJSON ${index + 1} no tiene coordenadas.`);
-    }
-    const coordinates = removeClosingCoordinate(
-      ring.map((coordinate) => {
+  return normalizeGeoJsonFeatures(text, t("geojson.zonesLabel")).map(
+    (feature, index) => {
+      const properties = feature.properties ?? {};
+      const shapeType = String(properties.shape ?? "").toLowerCase();
+      if (shapeType === "circle") {
+        const center = properties.center;
+        const radiusMeters = Number(properties.radiusMeters);
         if (
-          !Array.isArray(coordinate) ||
-          coordinate.length < 2 ||
-          ![coordinate[0], coordinate[1]].every(Number.isFinite)
+          !Array.isArray(center) ||
+          center.length < 2 ||
+          ![center[0], center[1], radiusMeters].every(Number.isFinite) ||
+          radiusMeters <= 0
         ) {
-          throw new Error(`Coordenada inválida en la zona GeoJSON ${index + 1}.`);
+          throw new Error(t("geojson.invalidCircle", { index: index + 1 }));
         }
         return {
-          lng: Number(coordinate[0]),
-          lat: Number(coordinate[1]),
+          type: "circle",
+          name: properties.name ?? null,
+          center: { lat: Number(center[1]), lng: Number(center[0]) },
+          radiusMeters,
         };
-      }),
-    );
-    if (coordinates.length < 3) {
-      throw new Error(`El polígono GeoJSON ${index + 1} necesita 3 vértices.`);
-    }
-    return {
-      type: "polygon",
-      name: properties.name ?? null,
-      coordinates,
-    };
-  });
+      }
+
+      if (shapeType === "rectangle") {
+        const bounds = properties.bounds;
+        if (
+          !Array.isArray(bounds) ||
+          bounds.length < 4 ||
+          !bounds.every(Number.isFinite)
+        ) {
+          throw new Error(t("geojson.invalidRectangleBounds", { index: index + 1 }));
+        }
+        const [west, south, east, north] = bounds.map(Number);
+        if (east <= west || north <= south) {
+          throw new Error(t("geojson.invalidRectangleBounds", { index: index + 1 }));
+        }
+        return {
+          type: "rectangle",
+          name: properties.name ?? null,
+          bounds: { north, south, east, west },
+        };
+      }
+
+      if (feature.geometry?.type !== "Polygon") {
+        throw new Error(t("geojson.invalidZoneGeometry", { index: index + 1 }));
+      }
+      const ring = feature.geometry.coordinates?.[0];
+      if (!Array.isArray(ring)) {
+        throw new Error(t("geojson.polygonNoCoordinates", { index: index + 1 }));
+      }
+      const coordinates = removeClosingCoordinate(
+        ring.map((coordinate) => {
+          if (
+            !Array.isArray(coordinate) ||
+            coordinate.length < 2 ||
+            ![coordinate[0], coordinate[1]].every(Number.isFinite)
+          ) {
+            throw new Error(t("geojson.invalidCoordinate", { index: index + 1 }));
+          }
+          return {
+            lng: Number(coordinate[0]),
+            lat: Number(coordinate[1]),
+          };
+        }),
+      );
+      if (coordinates.length < 3) {
+        throw new Error(t("geojson.polygonNeedsVertices", { index: index + 1 }));
+      }
+      return {
+        type: "polygon",
+        name: properties.name ?? null,
+        coordinates,
+      };
+    },
+  );
 }
 
 export function parsePointsGeoJson(text) {
-  return normalizeGeoJsonFeatures(text, "Puntos").map((feature, index) => {
-    if (feature.geometry?.type !== "Point") {
-      throw new Error(`El punto GeoJSON ${index + 1} no es Point.`);
-    }
-    const coordinates = feature.geometry.coordinates;
-    if (
-      !Array.isArray(coordinates) ||
-      coordinates.length < 2 ||
-      ![coordinates[0], coordinates[1]].every(Number.isFinite)
-    ) {
-      throw new Error(`El punto GeoJSON ${index + 1} no tiene coordenadas válidas.`);
-    }
-    return {
-      name: feature.properties?.name ?? null,
-      position: {
-        lat: Number(coordinates[1]),
-        lng: Number(coordinates[0]),
-      },
-    };
-  });
+  return normalizeGeoJsonFeatures(text, t("geojson.pointsLabel")).map(
+    (feature, index) => {
+      if (feature.geometry?.type !== "Point") {
+        throw new Error(t("geojson.pointNotPoint", { index: index + 1 }));
+      }
+      const coordinates = feature.geometry.coordinates;
+      if (
+        !Array.isArray(coordinates) ||
+        coordinates.length < 2 ||
+        ![coordinates[0], coordinates[1]].every(Number.isFinite)
+      ) {
+        throw new Error(t("geojson.pointInvalidCoordinates", { index: index + 1 }));
+      }
+      return {
+        name: feature.properties?.name ?? null,
+        position: {
+          lat: Number(coordinates[1]),
+          lng: Number(coordinates[0]),
+        },
+      };
+    },
+  );
 }
 
 export const geojson = {

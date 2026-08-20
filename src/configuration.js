@@ -13,6 +13,7 @@ import {
   MAX_NAME_LENGTH,
   clampEdgeThreshold,
 } from "./constants.js";
+import { t } from "./i18n.js";
 
 export { CONFIG_SCHEMA_NAME, CURRENT_CONFIG_VERSION } from "./constants.js";
 
@@ -32,7 +33,7 @@ function migrateVersion1To2(config) {
           ({ lat, lng }) => !Number.isFinite(lat) || !Number.isFinite(lng),
         )
       ) {
-        throw new Error(`Polígono ${index + 1} inválido en el archivo.`);
+        throw new Error(t("configuration.invalidPolygon", { index: index + 1 }));
       }
       return {
         ...(zone.name ? { name: String(zone.name).slice(0, MAX_NAME_LENGTH) } : {}),
@@ -43,20 +44,20 @@ function migrateVersion1To2(config) {
       const [lng, lat] = zone.center ?? [];
       const radiusMeters = Number(zone.radiusMeters);
       if (![lng, lat, radiusMeters].every(Number.isFinite) || radiusMeters <= 0) {
-        throw new Error(`Círculo ${index + 1} inválido en el archivo.`);
+        throw new Error(t("configuration.invalidCircle", { index: index + 1 }));
       }
       return {
         ...(zone.name ? { name: String(zone.name).slice(0, MAX_NAME_LENGTH) } : {}),
         zona: `CIRCLE (${Number(lng)} ${Number(lat)}, ${radiusMeters})`,
       };
     }
-    throw new Error(`Tipo de zona no válido en la posición ${index + 1}.`);
+    throw new Error(t("configuration.invalidZoneType", { index: index + 1 }));
   });
 
   const points = (config.points ?? []).map((point, index) => {
     const [lng, lat] = point.coordinates ?? [];
     if (![lng, lat].every(Number.isFinite)) {
-      throw new Error(`Punto ${index + 1} inválido en el archivo.`);
+      throw new Error(t("configuration.invalidPoint", { index: index + 1 }));
     }
     return {
       ...(point.name ? { name: String(point.name).slice(0, MAX_NAME_LENGTH) } : {}),
@@ -83,14 +84,14 @@ const migrations = new Map([[1, migrateVersion1To2]]);
 
 export function migrateConfiguration(input) {
   if (!input || input.schema !== CONFIG_SCHEMA_NAME) {
-    throw new Error("El archivo no es una configuración GeoCanvas compatible.");
+    throw new Error(t("configuration.notCompatible"));
   }
   if (!Number.isInteger(input.version)) {
-    throw new Error("La configuración no declara una versión válida.");
+    throw new Error(t("configuration.noVersion"));
   }
   if (input.version > CURRENT_CONFIG_VERSION || input.version < 1) {
     throw new Error(
-      `La versión ${input.version} no es compatible con esta aplicación.`,
+      t("configuration.versionNotCompatible", { version: input.version }),
     );
   }
 
@@ -99,7 +100,7 @@ export function migrateConfiguration(input) {
     const migrate = migrations.get(configuration.version);
     if (!migrate) {
       throw new Error(
-        `No existe una migración para la versión ${configuration.version}.`,
+        t("configuration.noMigration", { version: configuration.version }),
       );
     }
     configuration = migrate(configuration);
@@ -113,7 +114,7 @@ export function assertValidConfiguration(configuration) {
     .slice(0, 3)
     .map((error) => `${error.instancePath || "/"} ${error.message}`)
     .join("; ");
-  throw new Error(`Configuración inválida: ${details}.`);
+  throw new Error(t("configuration.invalidConfig", { details }));
 }
 
 export function normalizeConfiguration(input) {

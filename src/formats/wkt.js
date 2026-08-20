@@ -1,4 +1,5 @@
 import { closedCoordinates, formatCoordinate } from "../geometry.js";
+import { t } from "../i18n.js";
 import { removeClosingCoordinate } from "./shared.js";
 
 export function coordinatesToWktPolygon(points) {
@@ -37,7 +38,7 @@ function parseNamedWktRecord(line, lineNumber) {
       wkt: namedMatch[2].trim(),
     };
   } catch {
-    throw new Error(`Nombre inválido en la línea ${lineNumber}.`);
+    throw new Error(t("wkt.invalidName", { line: lineNumber }));
   }
 }
 
@@ -56,24 +57,22 @@ function parseWktJsonRecords(text, property, label) {
       );
       value = JSON.parse(normalizedKeys);
     } catch {
-      throw new Error(
-        `${label}: usa JSON válido con comillas dobles o pega directamente la geometría WKT.`,
-      );
+      throw new Error(t("wkt.invalidJsonInstructions", { label }));
     }
   }
 
   const records = Array.isArray(value) ? value : [value];
   return records.map((record, index) => {
     if (!record || typeof record !== "object" || Array.isArray(record)) {
-      throw new Error(`${label}: el elemento ${index + 1} debe ser un objeto JSON.`);
+      throw new Error(t("wkt.itemMustBeObject", { label, index: index + 1 }));
     }
     if (typeof record[property] !== "string" || !record[property].trim()) {
       throw new Error(
-        `${label}: falta la propiedad "${property}" en el elemento ${index + 1}.`,
+        t("wkt.itemMissingProperty", { label, index: index + 1, property }),
       );
     }
     if (record.name != null && typeof record.name !== "string") {
-      throw new Error(`${label}: "name" debe ser texto en el elemento ${index + 1}.`);
+      throw new Error(t("wkt.nameMustBeText", { label, index: index + 1 }));
     }
     return {
       name: record.name?.trim() || null,
@@ -101,13 +100,14 @@ function parseCoordinatePair(value, lineNumber) {
     !Number.isFinite(numbers[0]) ||
     !Number.isFinite(numbers[1])
   ) {
-    throw new Error(`Coordenada inválida en la línea ${lineNumber}.`);
+    throw new Error(t("wkt.invalidCoordinate", { line: lineNumber }));
   }
   return { lng: numbers[0], lat: numbers[1] };
 }
 
 export function parseZonesWkt(text) {
-  const records = parseWktJsonRecords(text, "zona", "Zonas WKT") ?? rawWktRecords(text);
+  const records =
+    parseWktJsonRecords(text, "zona", t("wkt.zonesLabel")) ?? rawWktRecords(text);
   return records.map(({ name, wkt, lineNumber }) => {
     const polygonMatch = wkt.match(/^POLYGON\s*\(\((.+)\)\)\s*$/i);
     if (polygonMatch) {
@@ -115,7 +115,7 @@ export function parseZonesWkt(text) {
         polygonMatch[1].split(",").map((pair) => parseCoordinatePair(pair, lineNumber)),
       );
       if (coordinates.length < 3) {
-        throw new Error(`El polígono de la línea ${lineNumber} necesita 3 vértices.`);
+        throw new Error(t("wkt.polygonNeedsVertices", { line: lineNumber }));
       }
       return { type: "polygon", name, coordinates };
     }
@@ -128,7 +128,7 @@ export function parseZonesWkt(text) {
       const lat = Number(circleMatch[2]);
       const radiusMeters = Number(circleMatch[3]);
       if (![lng, lat, radiusMeters].every(Number.isFinite) || radiusMeters <= 0) {
-        throw new Error(`Círculo inválido en la línea ${lineNumber}.`);
+        throw new Error(t("wkt.invalidCircle", { line: lineNumber }));
       }
       return {
         type: "circle",
@@ -151,26 +151,26 @@ export function parseZonesWkt(text) {
         east <= west ||
         north <= south
       ) {
-        throw new Error(`Rectángulo inválido en la línea ${lineNumber}.`);
+        throw new Error(t("wkt.invalidRectangle", { line: lineNumber }));
       }
       return { type: "rectangle", name, bounds: { north, south, east, west } };
     }
-    throw new Error(`Geometría de zona no reconocida en la línea ${lineNumber}.`);
+    throw new Error(t("wkt.unrecognizedGeometry", { line: lineNumber }));
   });
 }
 
 export function parsePointsWkt(text) {
   const records =
-    parseWktJsonRecords(text, "punto", "Puntos WKT") ?? rawWktRecords(text);
+    parseWktJsonRecords(text, "punto", t("wkt.pointsLabel")) ?? rawWktRecords(text);
   return records.map(({ name, wkt, lineNumber }) => {
     const pointMatch = wkt.match(/^POINT\s*\(\s*([-+\d.eE]+)\s+([-+\d.eE]+)\s*\)\s*$/i);
     if (!pointMatch) {
-      throw new Error(`POINT inválido en la línea ${lineNumber}.`);
+      throw new Error(t("wkt.invalidPoint", { line: lineNumber }));
     }
     const lng = Number(pointMatch[1]);
     const lat = Number(pointMatch[2]);
     if (![lng, lat].every(Number.isFinite)) {
-      throw new Error(`Coordenada inválida en la línea ${lineNumber}.`);
+      throw new Error(t("wkt.invalidCoordinate", { line: lineNumber }));
     }
     return { name, position: { lat, lng } };
   });

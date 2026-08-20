@@ -9,10 +9,10 @@ async function waitForApplication(page) {
 async function connectFakeMap(page) {
   await installFakeGoogleMaps(page);
   await waitForApplication(page);
-  await expect(page.getByText("Google Maps conectado")).toBeVisible();
+  await expect(page.getByText("Google Maps connected")).toBeVisible();
 }
 
-test("carga la aplicación sin errores y muestra sus controles principales", async ({
+test("loads the application with no errors and shows its main controls", async ({
   page,
 }) => {
   const errors = [];
@@ -21,42 +21,42 @@ test("carga la aplicación sin errores y muestra sus controles principales", asy
   await waitForApplication(page);
 
   await expect(page).toHaveTitle(/GeoCanvas/);
-  await expect(page.getByRole("button", { name: "Configurar API" })).toBeVisible();
-  await expect(page.getByText("Google Maps no conectado")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Configure API" })).toBeVisible();
+  await expect(page.getByText("Google Maps not connected")).toBeVisible();
   await expect(page.locator("#mapPlaceholder")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("abre los flujos de configuración, datos y ayuda", async ({ page }) => {
+test("opens the API, data, and help flows", async ({ page }) => {
   await waitForApplication(page);
 
-  await page.getByRole("button", { name: "Configurar API" }).click();
+  await page.getByRole("button", { name: "Configure API" }).click();
   await expect(
-    page.getByRole("heading", { name: "Conecta Google Maps" }),
+    page.getByRole("heading", { name: "Connect Google Maps" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Cerrar" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "Datos" }).click();
+  await page.getByRole("button", { name: "Data" }).click();
   await expect(
     page
-      .getByRole("dialog", { name: "Datos del mapa" })
-      .getByRole("heading", { name: "Datos del mapa" }),
+      .getByRole("dialog", { name: "Map data" })
+      .getByRole("heading", { name: "Map data" }),
   ).toBeVisible();
   await expect(page.locator('[data-data-format="wkt"]')).toHaveClass(/active/);
-  await page.getByRole("button", { name: "Cerrar" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "Ayuda" }).click();
+  await page.getByRole("button", { name: "Help" }).click();
   await expect(
-    page.getByRole("heading", { name: "Dibuja, inspecciona y copia" }),
+    page.getByRole("heading", { name: "Draw, inspect and copy" }),
   ).toBeVisible();
 });
 
-test("genera una configuración válida desde la interfaz", async ({ page }) => {
+test("generates a valid configuration from the UI", async ({ page }) => {
   await waitForApplication(page);
 
-  await page.getByRole("button", { name: "Visualizar" }).click();
+  await page.getByRole("button", { name: "Preview" }).click();
   const preview = page.getByRole("dialog", {
-    name: "Vista previa del JSON",
+    name: "JSON preview",
   });
   await expect(preview).toBeVisible();
   const configuration = JSON.parse(await preview.getByRole("textbox").inputValue());
@@ -69,19 +69,19 @@ test("genera una configuración válida desde la interfaz", async ({ page }) => 
   });
 });
 
-test("mantiene visible el polígono al mover su recuadro", async ({ page }) => {
+test("keeps the polygon visible while dragging its bounding box", async ({ page }) => {
   await connectFakeMap(page);
 
-  await page.getByRole("button", { name: "Datos" }).click();
+  await page.getByRole("button", { name: "Data" }).click();
   await page
     .locator("#zonesDataInput")
     .fill(
       "POLYGON ((-99.14 19.43, -99.13 19.43, -99.13 19.44, -99.14 19.44, -99.14 19.43))",
     );
-  await page.getByRole("button", { name: "Cargar listas" }).click();
+  await page.getByRole("button", { name: "Load lists" }).click();
 
   await expect(page.locator("#shapeCount")).toHaveText("1");
-  await page.locator("#shapesList").getByText("Polígono 1", { exact: true }).click();
+  await page.locator("#shapesList").getByText("Polygon 1", { exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => globalThis.__lastFakePolygon.isRenderable()))
     .toBe(true);
@@ -124,12 +124,12 @@ test("mantiene visible el polígono al mover su recuadro", async ({ page }) => {
     .toBe(true);
 });
 
-test("dibuja un rectángulo con dos clics y lo clasifica como zona", async ({
+test("draws a rectangle with two clicks and classifies it as a zone", async ({
   page,
 }) => {
   await connectFakeMap(page);
 
-  await page.getByRole("button", { name: "Dibujar rectángulo" }).click();
+  await page.getByRole("button", { name: "Draw rectangle" }).click();
   await page.evaluate(() => {
     globalThis.__fakeMap.emit("click", {
       latLng: { lat: () => 19.43, lng: () => -99.14 },
@@ -143,7 +143,7 @@ test("dibuja un rectángulo con dos clics y lo clasifica como zona", async ({
 
   await expect(page.locator("#shapeCount")).toHaveText("1");
   await expect(
-    page.locator("#shapesList").getByText("Rectángulo 1", { exact: true }),
+    page.locator("#shapesList").getByText("Rectangle 1", { exact: true }),
   ).toBeVisible();
 
   const bounds = await page.evaluate(() => {
@@ -161,21 +161,21 @@ test("dibuja un rectángulo con dos clics y lo clasifica como zona", async ({
   expect(bounds.west).toBeCloseTo(-99.14);
 });
 
-test("importa una zona KML con rectángulo y círculo", async ({ page }) => {
+test("imports a KML zone with a rectangle and a circle", async ({ page }) => {
   await connectFakeMap(page);
 
-  await page.getByRole("button", { name: "Datos" }).click();
+  await page.getByRole("button", { name: "Data" }).click();
   await page.locator('[data-data-format="kml"]').click();
   await page.locator("#zonesDataInput").fill(
     `<?xml version="1.0"?><kml><Document>
-        <Placemark><name>Bodega</name><ExtendedData>
+        <Placemark><name>Warehouse</name><ExtendedData>
           <Data name="shape"><value>Rectangle</value></Data>
           <Data name="west"><value>-99.14</value></Data>
           <Data name="south"><value>19.43</value></Data>
           <Data name="east"><value>-99.13</value></Data>
           <Data name="north"><value>19.44</value></Data>
         </ExtendedData><Polygon><outerBoundaryIs><LinearRing><coordinates>-99.14,19.44,0 -99.13,19.44,0 -99.13,19.43,0 -99.14,19.43,0 -99.14,19.44,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
-        <Placemark><name>Cobertura</name><ExtendedData>
+        <Placemark><name>Coverage</name><ExtendedData>
           <Data name="shape"><value>Circle</value></Data>
           <Data name="centerLng"><value>-99.133209</value></Data>
           <Data name="centerLat"><value>19.432608</value></Data>
@@ -183,21 +183,21 @@ test("importa una zona KML con rectángulo y círculo", async ({ page }) => {
         </ExtendedData><Polygon><outerBoundaryIs><LinearRing><coordinates>-99.133209,19.434854,0 -99.133209,19.430362,0 -99.135590,19.432608,0 -99.133209,19.434854,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
       </Document></kml>`,
   );
-  await page.getByRole("button", { name: "Cargar listas" }).click();
+  await page.getByRole("button", { name: "Load lists" }).click();
 
   await expect(page.locator("#shapeCount")).toHaveText("2");
   await expect(
-    page.locator("#shapesList").getByText("Bodega", { exact: true }),
+    page.locator("#shapesList").getByText("Warehouse", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.locator("#shapesList").getByText("Cobertura", { exact: true }),
+    page.locator("#shapesList").getByText("Coverage", { exact: true }),
   ).toBeVisible();
 });
 
-test("limpia puntos usando la confirmación integrada", async ({ page }) => {
+test("clears points using the built-in confirmation", async ({ page }) => {
   await connectFakeMap(page);
 
-  await page.getByRole("button", { name: "Agregar puntos" }).click();
+  await page.getByRole("button", { name: "Add points" }).click();
   await page.evaluate(() => {
     globalThis.__fakeMap.emit("click", {
       latLng: {
@@ -208,26 +208,50 @@ test("limpia puntos usando la confirmación integrada", async ({ page }) => {
   });
   await expect(page.locator("#pointCount")).toHaveText("1");
 
-  await page.getByRole("button", { name: "Eliminar todo" }).click();
+  await page.getByRole("button", { name: "Delete all" }).click();
   const confirmation = page.getByRole("dialog", {
-    name: "¿Limpiar todo el mapa?",
+    name: "Clear the whole map?",
   });
   await expect(confirmation).toBeVisible();
-  await expect(page.locator("#clearMapSummary")).toHaveText("1 punto");
+  await expect(page.locator("#clearMapSummary")).toHaveText("1 point");
 
-  await confirmation.getByRole("button", { name: "Cancelar" }).click();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
   await expect(confirmation).toBeHidden();
   await expect(page.locator("#pointCount")).toHaveText("1");
 
-  await page.getByRole("button", { name: "Eliminar todo" }).click();
-  await confirmation.getByRole("button", { name: "Limpiar mapa" }).click();
+  await page.getByRole("button", { name: "Delete all" }).click();
+  await confirmation.getByRole("button", { name: "Clear map" }).click();
 
   await expect(confirmation).toBeHidden();
   await expect(page.locator("#pointCount")).toHaveText("0");
-  await page.getByRole("tab", { name: "Puntos 0" }).click();
+  await page.getByRole("tab", { name: "Points 0" }).click();
   await expect(page.locator("#pointsEmpty")).toBeVisible();
-  await expect(page.locator("#toastText")).toHaveText("Mapa limpio");
+  await expect(page.locator("#toastText")).toHaveText("Map cleared");
   await expect
     .poll(() => page.evaluate(() => globalThis.__lastFakeMarker.map))
     .toBeNull();
+});
+
+test("switches the UI language between English and Spanish", async ({ page }) => {
+  await waitForApplication(page);
+
+  await expect(page.getByRole("button", { name: "Configure API" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  await page.locator('.locale-option[data-locale="es"]').click();
+
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.getByRole("button", { name: "Configurar API" })).toBeVisible();
+  await expect(page.getByText("Google Maps no conectado")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Datos", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ayuda" })).toBeVisible();
+
+  await page.reload();
+  await page.locator('html[data-app-ready="true"]').waitFor();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.getByRole("button", { name: "Configurar API" })).toBeVisible();
+
+  await page.locator('.locale-option[data-locale="en"]').click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("button", { name: "Configure API" })).toBeVisible();
 });

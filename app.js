@@ -34,6 +34,13 @@ import { createPointStatusEngine } from "./src/point-status-client.js";
 import { reconcileKeyedList } from "./src/keyed-list.js";
 import { MarkerClusterer } from "@googlemaps/markerclusterer";
 import {
+  applyTranslations,
+  getLocale,
+  onLocaleChange,
+  setLocale,
+  t,
+} from "./src/i18n.js";
+import {
   $,
   $$,
   closeModal,
@@ -129,7 +136,22 @@ function scheduleMapRefresh({
 function setApiStatus(connected, text) {
   $("#apiStatusDot").classList.toggle("connected", connected);
   $("#apiStatusText").textContent = text;
-  $("#apiButton span").textContent = connected ? "Cambiar API" : "Configurar API";
+  $("#apiButton span").textContent = connected
+    ? t("api.changeApi")
+    : t("api.configureApi");
+}
+
+const MODE_INSTRUCTION_KEYS = {
+  select: "mode.select",
+  polygon: "mode.polygon",
+  circle: "mode.circle",
+  rectangle: "mode.rectangle",
+  point: "mode.point",
+};
+
+function updateModeInstruction() {
+  $("#drawInstructionText").textContent = t(MODE_INSTRUCTION_KEYS[state.mode]);
+  $("#instructionKey").textContent = "Esc";
 }
 
 function setMode(mode) {
@@ -145,19 +167,7 @@ function setMode(mode) {
     button.classList.toggle("active", button.dataset.mode === mode);
   });
 
-  const instructions = {
-    select: ["Selecciona una geometría para editarla", "Esc"],
-    polygon: [
-      "Haz clic para agregar vértices · doble clic o Enter para terminar",
-      "Esc",
-    ],
-    circle: ["Haz clic en el centro y después en el borde", "Esc"],
-    rectangle: ["Haz clic en una esquina y después en la esquina opuesta", "Esc"],
-    point: ["Haz clic en el mapa para agregar puntos", "Esc"],
-  };
-  const [text, key] = instructions[mode];
-  $("#drawInstructionText").textContent = text;
-  $("#instructionKey").textContent = key;
+  updateModeInstruction();
 
   if (state.map) {
     state.map.setOptions({
@@ -264,7 +274,7 @@ function collapseConsecutiveVertices(vertices) {
 function finishPolygon() {
   const vertices = collapseConsecutiveVertices(state.polygonVertices);
   if (vertices.length < 3) {
-    showToast("Agrega al menos 3 vértices", "triangle-alert");
+    showToast(t("shapes.minVertices"), "triangle-alert");
     return;
   }
 
@@ -304,8 +314,7 @@ function handleCircleClick(latLng) {
       fillOpacity: 0.2,
       zIndex: 50,
     });
-    $("#drawInstructionText").textContent =
-      "Mueve el cursor y haz clic para definir el radio";
+    $("#drawInstructionText").textContent = t("canvas.setRadiusInstruction");
     return;
   }
 
@@ -363,19 +372,17 @@ function handleRectangleClick(latLng) {
     state.rectangleDraft = createRectangleOverlay(boundsFromCorners(point, point), {
       draft: true,
     });
-    $("#drawInstructionText").textContent =
-      "Mueve el cursor y haz clic para definir la esquina opuesta";
+    $("#drawInstructionText").textContent = t("canvas.setOppositeCornerInstruction");
     return;
   }
 
   const bounds = boundsFromCorners(state.rectangleCorner, point);
   state.rectangleDraft?.setMap(null);
   if (bounds.north === bounds.south || bounds.east === bounds.west) {
-    showToast("Elige una esquina distinta a la primera", "triangle-alert");
+    showToast(t("canvas.chooseDifferentCorner"), "triangle-alert");
     state.rectangleDraft = null;
     state.rectangleCorner = null;
-    $("#drawInstructionText").textContent =
-      "Haz clic en una esquina y después en la esquina opuesta";
+    $("#drawInstructionText").textContent = t("mode.rectangle");
     return;
   }
 
@@ -386,11 +393,9 @@ function handleRectangleClick(latLng) {
   setMode("select");
 }
 
-const SHAPE_DEFAULT_NAMES = {
-  polygon: "Polígono",
-  circle: "Círculo",
-  rectangle: "Rectángulo",
-};
+function shapeTypeName(type) {
+  return t(`shapeNames.${type}`);
+}
 
 function addShape(type, overlay, { render = true, select = true } = {}) {
   state.nameCounters[type] += 1;
@@ -398,7 +403,7 @@ function addShape(type, overlay, { render = true, select = true } = {}) {
   const shape = {
     id: `shape-${state.idCounter++}`,
     type,
-    name: `${SHAPE_DEFAULT_NAMES[type]} ${count}`,
+    name: `${shapeTypeName(type)} ${count}`,
     overlay,
     eventHandles: [],
   };
@@ -486,7 +491,7 @@ function deleteShape(id) {
   }
   selectShape(state.selectedShapeId);
   renderAll();
-  showToast("Geometría eliminada", "trash-2");
+  showToast(t("shapes.deleted"), "trash-2");
 }
 
 // --- Redimensionar zona con un bounding box (Rectangle editable nativo) --------
@@ -628,12 +633,14 @@ function hideResizeBox() {
 function shapeSummary(shape) {
   if (shape.type === "polygon") {
     const path = getPolygonCoordinates(shape.overlay);
-    return `${path.length} vértices`;
+    return t("shapes.vertexCount", { count: path.length });
   }
   if (shape.type === "rectangle") {
-    return "4 vértices";
+    return t("shapes.vertexCount", { count: 4 });
   }
-  return `Radio ${formatDistance(shape.overlay.getRadius())}`;
+  return t("shapes.radiusSummary", {
+    value: formatDistance(shape.overlay.getRadius()),
+  });
 }
 
 function createShapeListElement() {
@@ -645,13 +652,13 @@ function createShapeListElement() {
       <small></small>
     </span>
     <span class="item-actions">
-      <button class="item-action rename" type="button" title="Cambiar nombre">
+      <button class="item-action rename" type="button" title="${t("common.rename")}">
         <i data-lucide="pencil"></i>
       </button>
-      <button class="item-action center" type="button" title="Centrar">
+      <button class="item-action center" type="button" title="${t("common.center")}">
         <i data-lucide="focus"></i>
       </button>
-      <button class="item-action delete" type="button" title="Eliminar">
+      <button class="item-action delete" type="button" title="${t("common.delete")}">
         <i data-lucide="trash-2"></i>
       </button>
     </span>
@@ -675,13 +682,16 @@ function updateShapeListElement(element, shape) {
 
   const rename = element.querySelector(".item-action.rename");
   rename.dataset.renameShape = shape.id;
-  rename.setAttribute("aria-label", `Cambiar nombre de ${shape.name}`);
+  rename.title = t("common.rename");
+  rename.setAttribute("aria-label", t("common.renameAria", { name: shape.name }));
   const center = element.querySelector(".item-action.center");
   center.dataset.centerShape = shape.id;
-  center.setAttribute("aria-label", `Centrar ${shape.name}`);
+  center.title = t("common.center");
+  center.setAttribute("aria-label", t("common.centerAria", { name: shape.name }));
   const remove = element.querySelector(".item-action.delete");
   remove.dataset.deleteShape = shape.id;
-  remove.setAttribute("aria-label", `Eliminar ${shape.name}`);
+  remove.title = t("common.delete");
+  remove.setAttribute("aria-label", t("common.deleteAria", { name: shape.name }));
 }
 
 function renderShapesList() {
@@ -767,30 +777,30 @@ function updateShapeExport() {
   $("#applyShapeButton").disabled = !canEdit;
 
   if (!shape) {
-    $("#selectedShapeTitle").textContent = "Selecciona una geometría";
+    $("#selectedShapeTitle").textContent = t("shapes.selectAShape");
     $("#selectedShapeType").textContent = "—";
     $("#shapeOutput").value = "";
     $("#shapeVertexCount").textContent = "—";
-    $("#shapeMetricLabel").textContent = "Área aprox.";
+    $("#shapeMetricLabel").textContent = t("shapes.approxArea");
     $("#shapeMetricValue").textContent = "—";
     return;
   }
 
   $("#selectedShapeTitle").textContent = shape.name;
-  $("#selectedShapeType").textContent = SHAPE_DEFAULT_NAMES[shape.type];
+  $("#selectedShapeType").textContent = shapeTypeName(shape.type);
   output.value =
     state.shapeFormat === "wkt" ? shapeToEditableWkt(shape) : shapeToGeoJson(shape);
 
   if (shape.type === "polygon" || shape.type === "rectangle") {
     const coordinates = getShapeCoordinates(shape);
     $("#shapeVertexCount").textContent = coordinates.length;
-    $("#shapeMetricLabel").textContent = "Área aprox.";
+    $("#shapeMetricLabel").textContent = t("shapes.approxArea");
     $("#shapeMetricValue").textContent = formatArea(
       polygonAreaSquareMeters(coordinates),
     );
   } else {
     $("#shapeVertexCount").textContent = "—";
-    $("#shapeMetricLabel").textContent = "Radio";
+    $("#shapeMetricLabel").textContent = t("shapes.radius");
     $("#shapeMetricValue").textContent = formatDistance(shape.overlay.getRadius());
   }
 }
@@ -798,26 +808,29 @@ function updateShapeExport() {
 function applyShapeEdit() {
   const shape = state.shapes.find((item) => item.id === state.selectedShapeId);
   if (!shape) {
-    showToast("Selecciona una geometría primero", "alert-triangle");
+    showToast(t("shapes.selectFirst"), "alert-triangle");
     return;
   }
   if (state.shapeFormat !== "wkt") {
-    showToast("Cambia al formato WKT para aplicar", "alert-triangle");
+    showToast(t("shapes.switchToWkt"), "alert-triangle");
     return;
   }
   let parsed;
   try {
     [parsed] = parseZonesWkt($("#shapeOutput").value);
   } catch (error) {
-    showToast(error.message || "WKT inválido", "alert-triangle");
+    showToast(error.message || t("shapes.invalidWkt"), "alert-triangle");
     return;
   }
   if (!parsed) {
-    showToast("WKT vacío o inválido", "alert-triangle");
+    showToast(t("shapes.emptyOrInvalidWkt"), "alert-triangle");
     return;
   }
   if (parsed.type !== shape.type) {
-    showToast(`El WKT es un ${parsed.type}, no un ${shape.type}`, "alert-triangle");
+    showToast(
+      t("shapes.wrongShapeType", { parsedType: parsed.type, shapeType: shape.type }),
+      "alert-triangle",
+    );
     return;
   }
   hideResizeBox();
@@ -832,7 +845,7 @@ function applyShapeEdit() {
   scheduleMapRefresh();
   if (shape.type === "polygon" && state.selectedShapeId === shape.id)
     showResizeBox(shape);
-  showToast("Geometría actualizada", "check");
+  showToast(t("shapes.updated"), "check");
 }
 
 function createPinElement(index) {
@@ -849,7 +862,7 @@ function addPoint(position, { render = true } = {}) {
   const marker = new state.AdvancedMarkerElement({
     map: state.map,
     position,
-    title: `Punto ${index}`,
+    title: t("pointsPanel.defaultName", { index }),
     collisionBehavior: google.maps.CollisionBehavior?.REQUIRED,
     gmpClickable: true,
     gmpDraggable: true,
@@ -859,7 +872,7 @@ function addPoint(position, { render = true } = {}) {
 
   const point = {
     id: `point-${state.idCounter++}`,
-    name: `Punto ${index}`,
+    name: t("pointsPanel.defaultName", { index }),
     autoNamed: true, // nombre por defecto: se renumera al borrar; false si el usuario lo renombra
     marker,
     status: "unassigned",
@@ -958,12 +971,12 @@ function edgeDistanceAlongBearing(shape, center, bearing) {
 function addPointAtDistance() {
   const shape = state.shapes.find((item) => item.id === state.selectedShapeId);
   if (!shape) {
-    showToast("Selecciona una zona primero", "alert-triangle");
+    showToast(t("distancePoint.selectZoneFirst"), "alert-triangle");
     return;
   }
   const distance = Number($("#pointDistanceInput").value);
   if (!Number.isFinite(distance) || distance < 0) {
-    showToast("Distancia inválida", "alert-triangle");
+    showToast(t("distancePoint.invalidDistance"), "alert-triangle");
     return;
   }
   const bearingValue = Number($("#pointBearingInput").value);
@@ -976,7 +989,7 @@ function addPointAtDistance() {
   const edge = edgeDistanceAlongBearing(shape, center, bearing);
   if (inside && distance > edge) {
     showToast(
-      `La distancia interior máxima en este rumbo es ${formatEdgeDistance(edge)}`,
+      t("distancePoint.maxInsideDistance", { edge: formatEdgeDistance(edge) }),
       "alert-triangle",
     );
     return;
@@ -984,9 +997,18 @@ function addPointAtDistance() {
   const offsetFromCenter = inside ? edge - distance : edge + distance;
   addPoint(destinationPoint(center, offsetFromCenter, bearing));
   const side =
-    distance === 0 ? "en el borde" : inside ? "adentro del borde" : "afuera del borde";
+    distance === 0
+      ? t("distancePoint.sideOnEdge")
+      : inside
+        ? t("distancePoint.sideInside")
+        : t("distancePoint.sideOutside");
   showToast(
-    `Punto a ${formatDistance(distance)} ${side} (${bearing}°) de ${shape.name}`,
+    t("distancePoint.newPointSummary", {
+      distance: formatDistance(distance),
+      side,
+      bearing,
+      shapeName: shape.name,
+    }),
   );
 }
 
@@ -1004,12 +1026,13 @@ function deletePoint(id) {
   state.markerPoints.delete(point.marker);
   renumberPoints();
   renderAll();
-  showToast("Punto eliminado", "trash-2");
+  showToast(t("pointsPanel.deleted"), "trash-2");
 }
 
 function renumberPoints() {
   state.points.forEach((point, index) => {
-    if (point.autoNamed) point.name = `Punto ${index + 1}`;
+    if (point.autoNamed)
+      point.name = t("pointsPanel.defaultName", { index: index + 1 });
     point.marker.title = point.name;
     point.marker.zIndex = 1000 + index;
     const label = point.marker.querySelector(".custom-pin span");
@@ -1027,13 +1050,13 @@ function createPointListElement() {
       <small class="point-status-copy"><i></i><span></span></small>
     </span>
     <span class="item-actions">
-      <button class="item-action rename" type="button" title="Cambiar nombre">
+      <button class="item-action rename" type="button" title="${t("common.rename")}">
         <i data-lucide="pencil"></i>
       </button>
-      <button class="item-action copy" type="button" title="Copiar">
+      <button class="item-action copy" type="button" title="${t("common.copy")}">
         <i data-lucide="copy"></i>
       </button>
-      <button class="item-action delete" type="button" title="Eliminar">
+      <button class="item-action delete" type="button" title="${t("common.delete")}">
         <i data-lucide="trash-2"></i>
       </button>
     </span>
@@ -1056,13 +1079,16 @@ function updatePointListElement(element, point) {
 
   const rename = element.querySelector(".item-action.rename");
   rename.dataset.renamePoint = point.id;
-  rename.setAttribute("aria-label", `Cambiar nombre de ${point.name}`);
+  rename.title = t("common.rename");
+  rename.setAttribute("aria-label", t("common.renameAria", { name: point.name }));
   const copy = element.querySelector(".item-action.copy");
   copy.dataset.copyPoint = point.id;
-  copy.setAttribute("aria-label", `Copiar ${point.name}`);
+  copy.title = t("common.copy");
+  copy.setAttribute("aria-label", t("common.copyAria", { name: point.name }));
   const remove = element.querySelector(".item-action.delete");
   remove.dataset.deletePoint = point.id;
-  remove.setAttribute("aria-label", `Eliminar ${point.name}`);
+  remove.title = t("common.delete");
+  remove.setAttribute("aria-label", t("common.deleteAria", { name: point.name }));
 }
 
 function renderPoints() {
@@ -1132,7 +1158,7 @@ function startInlinePointCoordinateEdit(point, coordinateNode) {
   input.className = "point-popup-coordinate-input";
   input.type = "text";
   input.value = coordinateNode.textContent;
-  input.setAttribute("aria-label", "Latitud, longitud");
+  input.setAttribute("aria-label", t("pointsPanel.latLngLabel"));
   coordinateNode.replaceWith(input);
   input.focus();
   input.select();
@@ -1147,10 +1173,10 @@ function startInlinePointCoordinateEdit(point, coordinateNode) {
         point.marker.position = parsed;
         renderAll();
         if (state.openPointId === point.id) openPointPopup(point.id);
-        showToast("Coordenadas actualizadas", "check");
+        showToast(t("pointsPanel.coordinatesUpdated"), "check");
         return;
       }
-      showToast("Coordenadas inválidas (usa: lat, lng)", "alert-triangle");
+      showToast(t("pointsPanel.invalidCoordinates"), "alert-triangle");
     }
     input.replaceWith(coordinateNode);
   };
@@ -1185,8 +1211,8 @@ function openPointPopup(id) {
   title.textContent = point.name;
   title.tabIndex = 0;
   title.setAttribute("role", "button");
-  title.title = "Doble clic para cambiar el nombre";
-  title.setAttribute("aria-label", `Cambiar nombre de ${point.name}`);
+  title.title = t("pointsPanel.doubleClickRename");
+  title.setAttribute("aria-label", t("common.renameAria", { name: point.name }));
   title.addEventListener("dblclick", () => startInlinePointRename(point, title));
   title.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === "F2") {
@@ -1198,13 +1224,13 @@ function openPointPopup(id) {
 
   const label = document.createElement("span");
   label.className = "point-popup-label";
-  label.textContent = "Latitud, longitud";
+  label.textContent = t("pointsPanel.latLngLabel");
   const coordinateValue = document.createElement("code");
   coordinateValue.className = "point-popup-coordinate";
   coordinateValue.textContent = coordinates;
   coordinateValue.tabIndex = 0;
   coordinateValue.setAttribute("role", "button");
-  coordinateValue.title = "Doble clic para editar las coordenadas";
+  coordinateValue.title = t("pointsPanel.doubleClickEditCoordinates");
   coordinateValue.addEventListener("dblclick", () =>
     startInlinePointCoordinateEdit(point, coordinateValue),
   );
@@ -1223,9 +1249,14 @@ function openPointPopup(id) {
     edgeDistance.className = "point-popup-edge-distance";
     edgeDistance.innerHTML = '<i data-lucide="ruler"></i>';
     const edgeDistanceCopy = document.createElement("span");
-    edgeDistanceCopy.textContent = `${formatEdgeDistance(point.distanceToEdge)} de la orilla más cercana · ${
-      point.edgeSide === "outside" ? "lado exterior" : "lado interior"
-    }`;
+    edgeDistanceCopy.textContent = t("pointsPanel.edgeDistanceSummary", {
+      distance: formatEdgeDistance(point.distanceToEdge),
+      side: t(
+        point.edgeSide === "outside"
+          ? "pointsPanel.outerSide"
+          : "pointsPanel.innerSide",
+      ),
+    });
     edgeDistance.appendChild(edgeDistanceCopy);
   }
 
@@ -1234,22 +1265,22 @@ function openPointPopup(id) {
   const copyButton = document.createElement("button");
   copyButton.className = "point-popup-button primary";
   copyButton.type = "button";
-  copyButton.innerHTML = '<i data-lucide="copy"></i><span>Copiar coordenadas</span>';
+  copyButton.innerHTML = `<i data-lucide="copy"></i><span>${t("pointsPanel.copyCoordinates")}</span>`;
   copyButton.addEventListener("click", () =>
-    copyText(coordinates, `Coordenadas de ${point.name} copiadas`),
+    copyText(coordinates, t("pointsPanel.copiedNamed", { name: point.name })),
   );
   const renameButton = document.createElement("button");
   renameButton.className = "point-popup-button";
   renameButton.type = "button";
-  renameButton.title = "Cambiar nombre";
-  renameButton.setAttribute("aria-label", `Cambiar nombre de ${point.name}`);
+  renameButton.title = t("common.rename");
+  renameButton.setAttribute("aria-label", t("common.renameAria", { name: point.name }));
   renameButton.innerHTML = '<i data-lucide="pencil"></i>';
   renameButton.addEventListener("click", () => openRenameModal("point", point.id));
   const deleteButton = document.createElement("button");
   deleteButton.className = "point-popup-button danger";
   deleteButton.type = "button";
-  deleteButton.title = "Eliminar punto";
-  deleteButton.setAttribute("aria-label", `Eliminar ${point.name}`);
+  deleteButton.title = t("pointsPanel.deletePoint");
+  deleteButton.setAttribute("aria-label", t("common.deleteAria", { name: point.name }));
   deleteButton.innerHTML = '<i data-lucide="trash-2"></i>';
   deleteButton.addEventListener("click", () => deletePoint(point.id));
   actions.append(copyButton, renameButton, deleteButton);
@@ -1286,7 +1317,7 @@ function startInlinePointRename(point, titleNode) {
   input.type = "text";
   input.maxLength = MAX_NAME_LENGTH;
   input.value = point.name;
-  input.setAttribute("aria-label", "Nuevo nombre del punto");
+  input.setAttribute("aria-label", t("pointsPanel.newNameAria"));
   titleNode.replaceWith(input);
   input.focus();
   input.select();
@@ -1301,9 +1332,9 @@ function startInlinePointRename(point, titleNode) {
       point.autoNamed = false;
       point.marker.title = name;
       titleNode.textContent = name;
-      titleNode.setAttribute("aria-label", `Cambiar nombre de ${name}`);
+      titleNode.setAttribute("aria-label", t("common.renameAria", { name }));
       renderAll();
-      showToast("Nombre del punto actualizado", "check");
+      showToast(t("pointsPanel.nameUpdated"), "check");
     }
     input.replaceWith(titleNode);
   };
@@ -1331,11 +1362,13 @@ function openRenameModal(kind, id) {
   if (!entity) return;
   state.renameTarget = { kind, id };
   $("#renameEntityType").textContent =
-    kind === "shape" ? `Zona · ${SHAPE_DEFAULT_NAMES[entity.type]}` : "Punto del mapa";
+    kind === "shape"
+      ? t("renameModal.zoneEyebrow", { type: shapeTypeName(entity.type) })
+      : t("renameModal.mapPoint");
   $("#renameModalDescription").textContent =
     kind === "shape"
-      ? "El nombre se actualizará en el inspector y en la exportación GeoJSON."
-      : "Actualiza el nombre y/o las coordenadas (latitud, longitud) del punto.";
+      ? t("renameModal.shapeDescription")
+      : t("renameModal.pointDescription");
   $("#renameInput").value = entity.name;
   const coordinatesField = $("#renameCoordinatesField");
   if (kind === "point") {
@@ -1358,7 +1391,7 @@ function saveRename() {
   if (!state.renameTarget) return;
   const name = $("#renameInput").value.trim().replace(/\s+/g, " ");
   if (!name) {
-    $("#renameError").textContent = "El nombre no puede estar vacío.";
+    $("#renameError").textContent = t("renameModal.nameEmpty");
     return;
   }
   const entity = getRenameEntity(state.renameTarget.kind, state.renameTarget.id);
@@ -1372,7 +1405,7 @@ function saveRename() {
       ? parseLatLngInput($("#renameCoordinatesInput").value)
       : null;
   if (state.renameTarget.kind === "point" && !parsedCoordinates) {
-    $("#renameError").textContent = "Coordenadas inválidas (usa: lat, lng).";
+    $("#renameError").textContent = t("renameModal.invalidCoordinates");
     return;
   }
 
@@ -1390,7 +1423,7 @@ function saveRename() {
   if (renamedPointId && state.openPointId === renamedPointId) {
     openPointPopup(renamedPointId);
   }
-  showToast("Nombre actualizado", "check");
+  showToast(t("renameModal.updated"), "check");
 }
 
 function pointsAsCoordinates() {
@@ -1488,34 +1521,6 @@ function pointsAsKml() {
   );
 }
 
-const DATA_FORMAT_UI = {
-  wkt: {
-    hint: 'JSON con WKT: { "name": "Zona Norte", "zona": "POLYGON (...)" }',
-    zonesHelp: "Objeto/arreglo JSON con zona, o WKT puro.",
-    pointsHelp: "Objeto/arreglo JSON con punto, o POINT puro.",
-    zonesPlaceholder:
-      '[\n  {\n    "name": "Zona Norte",\n    "zona": "POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))"\n  }\n]',
-    pointsPlaceholder:
-      '[\n  {\n    "name": "Equipo 01",\n    "punto": "POINT (-99.133209 19.432608)"\n  }\n]',
-  },
-  geojson: {
-    hint: "El nombre se lee desde properties.name de cada Feature.",
-    zonesHelp: "FeatureCollection con Polygon o Circle.",
-    pointsHelp: "FeatureCollection con geometrías Point.",
-    zonesPlaceholder: '{\n  "type": "FeatureCollection",\n  "features": []\n}',
-    pointsPlaceholder: '{\n  "type": "FeatureCollection",\n  "features": []\n}',
-  },
-  kml: {
-    hint: "El nombre se lee desde el <name> de cada Placemark.",
-    zonesHelp: "Documento KML con Placemark > Polygon.",
-    pointsHelp: "Documento KML con Placemark > Point.",
-    zonesPlaceholder:
-      '<?xml version="1.0" encoding="UTF-8"?>\n<kml><Document>\n  <Placemark>\n    <name>Zona Norte</name>\n    <Polygon><outerBoundaryIs><LinearRing><coordinates>-99.14,19.43,0 -99.13,19.44,0 -99.12,19.43,0 -99.14,19.43,0</coordinates></LinearRing></outerBoundaryIs></Polygon>\n  </Placemark>\n</Document></kml>',
-    pointsPlaceholder:
-      '<?xml version="1.0" encoding="UTF-8"?>\n<kml><Document>\n  <Placemark>\n    <name>Equipo 01</name>\n    <Point><coordinates>-99.133209,19.432608,0</coordinates></Point>\n  </Placemark>\n</Document></kml>',
-  },
-};
-
 const DATA_FORMAT_SERIALIZERS = {
   wkt: { zones: zonesAsWkt, points: pointsAsNamedWkt },
   geojson: { zones: zonesAsGeoJson, points: pointsAsGeoJson },
@@ -1526,12 +1531,12 @@ function updateDataFormatUi() {
   $$("[data-data-format]").forEach((button) => {
     button.classList.toggle("active", button.dataset.dataFormat === state.dataFormat);
   });
-  const ui = DATA_FORMAT_UI[state.dataFormat];
-  $("#dataFormatHint").textContent = ui.hint;
-  $("#zonesInputHelp").textContent = ui.zonesHelp;
-  $("#pointsInputHelp").textContent = ui.pointsHelp;
-  $("#zonesDataInput").placeholder = ui.zonesPlaceholder;
-  $("#pointsDataInput").placeholder = ui.pointsPlaceholder;
+  const format = state.dataFormat;
+  $("#dataFormatHint").textContent = t(`dataFormat.${format}.hint`);
+  $("#zonesInputHelp").textContent = t(`dataFormat.${format}.zonesHelp`);
+  $("#pointsInputHelp").textContent = t(`dataFormat.${format}.pointsHelp`);
+  $("#zonesDataInput").placeholder = t(`dataFormat.${format}.zonesPlaceholder`);
+  $("#pointsDataInput").placeholder = t(`dataFormat.${format}.pointsPlaceholder`);
 }
 
 function populateDataListsFromMap() {
@@ -1622,7 +1627,7 @@ function resetMapData({ render = true } = {}) {
 
 function loadDataLists() {
   if (!state.map) {
-    $("#dataError").textContent = "Conecta Google Maps antes de cargar las listas.";
+    $("#dataError").textContent = t("dataModal.connectFirst");
     return;
   }
   try {
@@ -1630,7 +1635,7 @@ function loadDataLists() {
     const zones = format.parseZonesText($("#zonesDataInput").value);
     const points = format.parsePointsText($("#pointsDataInput").value);
     if (!zones.length && !points.length) {
-      throw new Error("Agrega al menos una zona o un punto.");
+      throw new Error(t("dataModal.needAtLeastOne"));
     }
     if ($("#replaceMapData").checked) resetMapData({ render: false });
     zones.forEach((zone) => addZoneDescriptor(zone, { render: false }));
@@ -1639,7 +1644,10 @@ function loadDataLists() {
     fitAll();
     $("#dataError").textContent = "";
     closeModal($("#dataModal"));
-    showToast(`${zones.length} zonas y ${points.length} puntos cargados`, "file-check");
+    showToast(
+      t("dataModal.loaded", { zones: zones.length, points: points.length }),
+      "file-check",
+    );
   } catch (error) {
     $("#dataError").textContent = error.message;
   }
@@ -1712,7 +1720,7 @@ function downloadMapConfiguration() {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
-  showToast("Configuración descargada", "download");
+  showToast(t("configPreview.downloaded"), "download");
 }
 
 function showConfigPreview() {
@@ -1723,7 +1731,7 @@ function showConfigPreview() {
 
 async function loadMapConfiguration(config) {
   if (!state.map) {
-    throw new Error("Conecta Google Maps antes de cargar una configuración.");
+    throw new Error(t("configPreview.connectFirst"));
   }
   const { normalizeConfiguration } = await import("./src/configuration.js");
   const { configuration, zones, points } = normalizeConfiguration(config);
@@ -1748,12 +1756,10 @@ async function handleConfigurationFile(file) {
     await loadMapConfiguration(config);
     $("#dataError").textContent = "";
     closeModal($("#dataModal"));
-    showToast("Configuración restaurada", "file-check");
+    showToast(t("configPreview.restored"), "file-check");
   } catch (error) {
     $("#dataError").textContent =
-      error instanceof SyntaxError
-        ? "El archivo no contiene JSON válido."
-        : error.message;
+      error instanceof SyntaxError ? t("configPreview.invalidJsonFile") : error.message;
   }
 }
 
@@ -1853,29 +1859,29 @@ function renderAll() {
 
 function openClearMapConfirmation() {
   if (!state.shapes.length && !state.points.length) {
-    showToast("El mapa ya está vacío", "info");
+    showToast(t("dataModal.isEmpty"), "info");
     return;
   }
 
   const parts = [];
   if (state.shapes.length) {
     parts.push(
-      `${state.shapes.length} ${state.shapes.length === 1 ? "zona" : "zonas"}`,
+      `${state.shapes.length} ${t(state.shapes.length === 1 ? "common.zone" : "common.zones")}`,
     );
   }
   if (state.points.length) {
     parts.push(
-      `${state.points.length} ${state.points.length === 1 ? "punto" : "puntos"}`,
+      `${state.points.length} ${t(state.points.length === 1 ? "common.point" : "common.points")}`,
     );
   }
-  $("#clearMapSummary").textContent = parts.join(" y ");
+  $("#clearMapSummary").textContent = parts.join(t("common.and"));
   openModal($("#clearMapModal"));
 }
 
 function clearAll() {
   closeModal($("#clearMapModal"));
   resetMapData();
-  showToast("Mapa limpio", "trash-2");
+  showToast(t("clearMapModal.cleared"), "trash-2");
 }
 
 function fitAll({ preferShapes = false } = {}) {
@@ -1915,16 +1921,16 @@ function locateUser() {
     return;
   }
   if (!navigator.geolocation) {
-    showToast("Tu navegador no ofrece geolocalización", "triangle-alert");
+    showToast(t("locate.unsupported"), "triangle-alert");
     return;
   }
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
       state.map.panTo({ lat: coords.latitude, lng: coords.longitude });
       state.map.setZoom(16);
-      showToast("Mapa centrado en tu ubicación", "locate-fixed");
+      showToast(t("locate.centered"), "locate-fixed");
     },
-    () => showToast("No fue posible obtener tu ubicación", "triangle-alert"),
+    () => showToast(t("locate.failed"), "triangle-alert"),
     { enableHighAccuracy: true, timeout: 8000 },
   );
 }
@@ -2005,12 +2011,14 @@ function refreshPointStatuses({ reopenPopup = false } = {}) {
 }
 
 function pointStatusLabel(point) {
-  if (point.status === "inside") return "Dentro de zona";
+  if (point.status === "inside") return t("pointStatus.inside");
   if (point.status === "edge") {
-    return `En orilla · ${formatDistance(point.distanceToEdge ?? 0)}`;
+    return t("pointStatus.onEdge", {
+      distance: formatDistance(point.distanceToEdge ?? 0),
+    });
   }
-  if (point.status === "outside") return "Fuera de zona";
-  return "Sin zonas para evaluar";
+  if (point.status === "outside") return t("pointStatus.outside");
+  return t("pointStatus.noZones");
 }
 
 async function initializeMap() {
@@ -2030,7 +2038,7 @@ async function initializeMap() {
   });
   attachMapInteractions();
   $("#mapPlaceholder").classList.add("hidden");
-  setApiStatus(true, "Google Maps conectado");
+  setApiStatus(true, t("api.connected"));
   setMode("select");
 }
 
@@ -2047,11 +2055,10 @@ function loadGoogleMaps(apiKey) {
       state.map = null;
       $("#map").replaceChildren();
       $("#mapPlaceholder").classList.remove("hidden");
-      setApiStatus(false, "Clave de Google Maps rechazada");
-      $("#apiError").textContent =
-        "Google rechazó la clave. Verifica la clave, las restricciones de dominio y que Maps JavaScript API esté habilitada.";
+      setApiStatus(false, t("apiModal.keyRejected"));
+      $("#apiError").textContent = t("apiModal.keyRejectedDetails");
       openModal($("#apiModal"));
-      reject(new Error("Google rechazó la clave."));
+      reject(new Error(t("apiModal.keyRejectedShort")));
     };
 
     window[callbackName] = async () => {
@@ -2075,12 +2082,12 @@ function loadGoogleMaps(apiKey) {
     script.onerror = () => {
       delete window[callbackName];
       script.remove();
-      reject(new Error("No se pudo descargar Google Maps."));
+      reject(new Error(t("apiModal.loadFailed")));
     };
     document.head.appendChild(script);
 
     window.setTimeout(() => {
-      if (!state.map) reject(new Error("Google Maps tardó demasiado en responder."));
+      if (!state.map) reject(new Error(t("apiModal.timeout")));
     }, 15000);
   });
 }
@@ -2089,13 +2096,13 @@ async function connectApi() {
   const key = $("#apiKeyInput").value.trim();
   const errorNode = $("#apiError");
   if (!key) {
-    errorNode.textContent = "Ingresa una clave de Google Maps.";
+    errorNode.textContent = t("apiModal.enterKey");
     return;
   }
 
   const button = $("#connectApiButton");
   button.disabled = true;
-  button.querySelector("span").textContent = "Conectando…";
+  button.querySelector("span").textContent = t("apiModal.connecting");
   errorNode.textContent = "";
 
   try {
@@ -2106,13 +2113,13 @@ async function connectApi() {
     }
     await loadGoogleMaps(key);
     closeModal($("#apiModal"));
-    showToast("Google Maps conectado", "plug-zap");
+    showToast(t("api.connected"), "plug-zap");
   } catch (error) {
-    errorNode.textContent = `${error.message} Verifica la clave, las restricciones de dominio y que Maps JavaScript API esté habilitada.`;
+    errorNode.textContent = `${error.message}${t("apiModal.keyRejectedSuffix")}`;
     localStorage.removeItem("geocanvas-google-maps-key");
   } finally {
     button.disabled = false;
-    button.querySelector("span").textContent = "Conectar mapa";
+    button.querySelector("span").textContent = t("apiModal.connectMap");
   }
 }
 
@@ -2149,7 +2156,7 @@ function bindUi() {
       const position = latLngLiteral(point.marker.position);
       copyText(
         `${formatCoordinate(position.lat)}, ${formatCoordinate(position.lng)}`,
-        `${point.name} copiado`,
+        t("pointsPanel.copiedToast", { name: point.name }),
       );
       return;
     }
@@ -2191,7 +2198,7 @@ function bindUi() {
   });
   $("#refreshDataListsButton").addEventListener("click", () => {
     populateDataListsFromMap();
-    showToast("Listas actualizadas desde el mapa", "refresh-cw");
+    showToast(t("dataModal.listsUpdatedFromMap"), "refresh-cw");
   });
   $("#loadDataListsButton").addEventListener("click", loadDataLists);
   $("#jsonDropzone").addEventListener("click", () => $("#configFileInput").click());
@@ -2285,14 +2292,17 @@ function bindUi() {
   });
 
   $("#copyShapeButton").addEventListener("click", () =>
-    copyText($("#shapeOutput").value, `${state.shapeFormat.toUpperCase()} copiado`),
+    copyText(
+      $("#shapeOutput").value,
+      t("shapes.formatCopied", { format: state.shapeFormat.toUpperCase() }),
+    ),
   );
   $("#applyShapeButton").addEventListener("click", applyShapeEdit);
   $("#copyAllPointsButton").addEventListener("click", () =>
-    copyText(pointsAsCoordinates(), "Lista de puntos copiada"),
+    copyText(pointsAsCoordinates(), t("pointsPanel.listCopied")),
   );
   $("#copyPointsOutputButton").addEventListener("click", () =>
-    copyText($("#pointsOutput").value, "Puntos copiados"),
+    copyText($("#pointsOutput").value, t("pointsPanel.copied")),
   );
   $("#clearAllButton").addEventListener("click", openClearMapConfirmation);
   $("#fitButton").addEventListener("click", fitAll);
@@ -2303,7 +2313,7 @@ function bindUi() {
     closeModal($("#configPreviewModal")),
   );
   $("#copyConfigPreviewButton").addEventListener("click", () =>
-    copyText($("#configPreviewOutput").value, "Configuración copiada"),
+    copyText($("#configPreviewOutput").value, t("configPreview.copied")),
   );
   $("#exportTrajectory").addEventListener("change", (event) => {
     $("#trajectoryOptions").hidden = !event.target.checked;
@@ -2344,7 +2354,34 @@ function bindUi() {
   });
 }
 
+function refreshLocaleUi() {
+  applyTranslations();
+  $$(".locale-option").forEach((button) => {
+    const active = button.dataset.locale === getLocale();
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  setApiStatus(
+    Boolean(state.map),
+    state.map ? t("api.connected") : t("api.notConnected"),
+  );
+  $("#connectApiButton span").textContent = t("apiModal.connectMap");
+  updateModeInstruction();
+  updateDataFormatUi();
+  renderAll();
+}
+
+function bindLocaleSwitch() {
+  $$(".locale-option").forEach((button) => {
+    button.addEventListener("click", () => setLocale(button.dataset.locale));
+  });
+  onLocaleChange(refreshLocaleUi);
+}
+
 function bootstrap() {
+  document.documentElement.lang = getLocale();
+  bindLocaleSwitch();
+  refreshLocaleUi();
   bindUi();
   renderAll();
   document.documentElement.dataset.appReady = "true";
@@ -2354,7 +2391,7 @@ function bootstrap() {
     $("#rememberKey").checked = true;
     loadGoogleMaps(savedKey).catch(() => {
       localStorage.removeItem("geocanvas-google-maps-key");
-      setApiStatus(false, "No se pudo conectar Google Maps");
+      setApiStatus(false, t("api.connectFailed"));
       openModal($("#apiModal"));
     });
   }

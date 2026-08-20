@@ -6,6 +6,7 @@ import {
   rectangleVertices,
   roundCoordinate,
 } from "../geometry.js";
+import { t } from "../i18n.js";
 import { removeClosingCoordinate } from "./shared.js";
 
 const KML_NAMESPACE = "http://www.opengis.net/kml/2.2";
@@ -39,7 +40,7 @@ function parseCoordinatesList(text, lineLabel) {
     .map((tuple) => {
       const [lng, lat] = tuple.split(",").map(Number);
       if (![lng, lat].every(Number.isFinite)) {
-        throw new Error(`Coordenada KML inválida en ${lineLabel}: "${tuple}".`);
+        throw new Error(t("kml.invalidCoordinate", { label: lineLabel, tuple }));
       }
       return { lat, lng };
     });
@@ -88,7 +89,7 @@ export function zoneDescriptorToKml(zone) {
       `<Data name="centerLat"><value>${formatCoordinate(zone.center.lat)}</value></Data>` +
       `<Data name="radiusMeters"><value>${roundCoordinate(zone.radiusMeters)}</value></Data>` +
       `</ExtendedData>`;
-    const description = `<description>Círculo aproximado con ${CIRCLE_SEGMENTS} segmentos</description>`;
+    const description = `<description>${t("kml.circleDescription", { segments: CIRCLE_SEGMENTS })}</description>`;
     return placemarkTag(zone.name, `${description}${extendedData}${polygonTag(ring)}`);
   }
 
@@ -141,7 +142,7 @@ export function parseZonesKml(text) {
       const lat = Number(extendedData.centerLat);
       const radiusMeters = Number(extendedData.radiusMeters);
       if (![lng, lat, radiusMeters].every(Number.isFinite) || radiusMeters <= 0) {
-        throw new Error(`Círculo KML inválido en ${label}.`);
+        throw new Error(t("kml.invalidCircle", { label }));
       }
       return { type: "circle", name, center: { lat, lng }, radiusMeters };
     }
@@ -156,22 +157,22 @@ export function parseZonesKml(text) {
         east <= west ||
         north <= south
       ) {
-        throw new Error(`Rectángulo KML inválido en ${label}.`);
+        throw new Error(t("kml.invalidRectangle", { label }));
       }
       return { type: "rectangle", name, bounds: { north, south, east, west } };
     }
 
     const polygon = extractTag(placemark, "Polygon");
     if (!polygon) {
-      throw new Error(`${label} no tiene una geometría Polygon.`);
+      throw new Error(t("kml.noPolygonGeometry", { label }));
     }
     const ring = extractTag(polygon, "coordinates");
     if (!ring) {
-      throw new Error(`El Polygon de ${label} no tiene coordinates.`);
+      throw new Error(t("kml.polygonNoCoordinates", { label }));
     }
     const coordinates = removeClosingCoordinate(parseCoordinatesList(ring, label));
     if (coordinates.length < 3) {
-      throw new Error(`El polígono de ${label} necesita 3 vértices.`);
+      throw new Error(t("kml.polygonNeedsVertices", { label }));
     }
     return { type: "polygon", name, coordinates };
   });
@@ -183,11 +184,11 @@ export function parsePointsKml(text) {
     const name = extractTag(placemark, "name");
     const point = extractTag(placemark, "Point");
     if (!point) {
-      throw new Error(`${label} no tiene una geometría Point.`);
+      throw new Error(t("kml.noPointGeometry", { label }));
     }
     const raw = extractTag(point, "coordinates");
     if (!raw) {
-      throw new Error(`El Point de ${label} no tiene coordinates.`);
+      throw new Error(t("kml.pointNoCoordinates", { label }));
     }
     const [position] = parseCoordinatesList(raw, label);
     return { name, position };
