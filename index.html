@@ -402,6 +402,17 @@
               <span><i class="legend-dot outside"></i>Fuera</span>
             </div>
             <label class="trajectory-toggle">
+              <input
+                id="clusterPointsToggle"
+                type="checkbox"
+                data-cluster-points-toggle
+              />
+              <span
+                >Agrupar puntos en <strong>clusters</strong> (recomendado con muchos
+                puntos)</span
+              >
+            </label>
+            <label class="trajectory-toggle">
               <input id="exportTrajectory" type="checkbox" />
               <span
                 >Incluir <strong>trayectoria</strong> (puntos en orden, con tiempo y
@@ -648,6 +659,13 @@
             <span>
               <strong>Reemplazar elementos actuales</strong>
               <small>Si se desactiva, las listas se agregarán al mapa.</small>
+            </span>
+          </label>
+          <label class="checkbox-row compact-checkbox">
+            <input type="checkbox" data-cluster-points-toggle />
+            <span>
+              <strong>Agrupar puntos en clusters</strong>
+              <small>Recomendado con muchos puntos; se puede cambiar después.</small>
             </span>
           </label>
           <div>

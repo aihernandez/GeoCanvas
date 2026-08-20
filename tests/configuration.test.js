@@ -79,6 +79,18 @@ describe("configuration schema and migrations", () => {
     });
   });
 
+  it("acepta clusterPoints como aditivo y opcional", () => {
+    expect(
+      assertValidConfiguration({
+        ...version2Configuration(),
+        settings: { edgeThresholdMeters: 20, clusterPoints: true },
+      }),
+    ).toBeTruthy();
+    // Los archivos sin el campo (versiones anteriores a esta funcionalidad)
+    // siguen siendo válidos: es opcional, no requiere una versión nueva.
+    expect(assertValidConfiguration(version2Configuration())).toBeTruthy();
+  });
+
   it("rechaza propiedades desconocidas y umbrales inválidos", () => {
     const invalid = {
       ...version2Configuration(),

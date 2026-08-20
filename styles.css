@@ -1967,6 +1967,22 @@ kbd {
   transform: rotate(45deg);
 }
 
+.cluster-pin {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  color: #fff;
+  background: var(--cluster-color, var(--coral));
+  box-shadow: 0 5px 14px rgba(79, 38, 27, 0.28);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  user-select: none;
+}
+
 @media (max-width: 960px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr) 360px;

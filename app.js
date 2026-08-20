@@ -25,12 +25,14 @@ import {
 } from "./src/formats.js";
 import {
   CURRENT_CONFIG_VERSION,
+  DEFAULT_CLUSTER_POINTS,
   DEFAULT_EDGE_THRESHOLD_METERS,
   MAX_NAME_LENGTH,
   clampEdgeThreshold,
 } from "./src/constants.js";
 import { createPointStatusEngine } from "./src/point-status-client.js";
 import { reconcileKeyedList } from "./src/keyed-list.js";
+import { MarkerClusterer } from "@googlemaps/markerclusterer";
 import {
   $,
   $$,
@@ -56,6 +58,9 @@ const state = {
   pointsFormat: "coordinates",
   dataFormat: "wkt",
   edgeThresholdMeters: DEFAULT_EDGE_THRESHOLD_METERS,
+  clusterPoints: DEFAULT_CLUSTER_POINTS,
+  markerClusterer: null,
+  markerPoints: new Map(),
   polygonDraft: null,
   polygonVertices: [],
   circleDraft: null,
@@ -866,10 +871,12 @@ function addPoint(position, { render = true } = {}) {
   point.dragHandler = marker.addListener("dragend", () => {
     refreshPointStatuses({ reopenPopup: state.openPointId === point.id });
     renderPoints();
+    syncPointClustering();
   });
   point.clickHandler = () => openPointPopup(point.id);
   marker.addEventListener("gmp-click", point.clickHandler);
   state.points.push(point);
+  state.markerPoints.set(marker, point);
   if (render) renderAll();
 }
 
@@ -994,6 +1001,7 @@ function deletePoint(id) {
     state.openPointId = null;
   }
   point.marker.map = null;
+  state.markerPoints.delete(point.marker);
   renumberPoints();
   renderAll();
   showToast("Punto eliminado", "trash-2");
@@ -1605,8 +1613,9 @@ function resetMapData({ render = true } = {}) {
   state.openPointId = null;
   state.shapes = [];
   state.points = [];
+  state.markerPoints.clear();
   state.selectedShapeId = null;
-  state.nameCounters = { polygon: 0, circle: 0, point: 0 };
+  state.nameCounters = { polygon: 0, circle: 0, rectangle: 0, point: 0 };
   cancelDraft();
   if (render) renderAll();
 }
@@ -1644,6 +1653,7 @@ function buildMapConfiguration() {
     exportedAt: new Date().toISOString(),
     settings: {
       edgeThresholdMeters: state.edgeThresholdMeters,
+      clusterPoints: state.clusterPoints,
     },
     view: state.map
       ? {
@@ -1723,6 +1733,7 @@ async function loadMapConfiguration(config) {
     state.edgeThresholdMeters = clampEdgeThreshold(threshold);
     $("#edgeThresholdInput").value = state.edgeThresholdMeters;
   }
+  setClusterPoints(Boolean(configuration.settings?.clusterPoints));
   zones.forEach((zone) => addZoneDescriptor(zone, { render: false }));
   points.forEach((point) => addPointDescriptor(point, { render: false }));
   renderAll();
@@ -1755,6 +1766,76 @@ function updatePointsExport() {
   $("#pointsOutput").value = state.points.length ? exporters[state.pointsFormat]() : "";
 }
 
+// --- Agrupar puntos en clusters (opcional, apagado por defecto) ----------
+
+const CLUSTER_STATUS_SEVERITY = { outside: 3, edge: 2, inside: 1, unassigned: 0 };
+const CLUSTER_STATUS_COLORS = {
+  outside: "#e75545",
+  edge: "#f1c232",
+  inside: "#4a72ff",
+  unassigned: "#ff795c",
+};
+
+function worstClusterStatus(markers) {
+  let worst = "unassigned";
+  markers.forEach((marker) => {
+    const point = state.markerPoints.get(marker);
+    if (
+      point &&
+      CLUSTER_STATUS_SEVERITY[point.status] > CLUSTER_STATUS_SEVERITY[worst]
+    ) {
+      worst = point.status;
+    }
+  });
+  return worst;
+}
+
+const pointClusterRenderer = {
+  render({ count, position, markers }) {
+    const status = worstClusterStatus(markers);
+    const content = document.createElement("div");
+    content.className = `cluster-pin cluster-status-${status}`;
+    content.style.setProperty("--cluster-color", CLUSTER_STATUS_COLORS[status]);
+    content.textContent = String(count);
+    return new state.AdvancedMarkerElement({
+      position,
+      content,
+      zIndex: 1000 + count,
+    });
+  },
+};
+
+function syncPointClustering() {
+  if (!state.map) return;
+  if (state.clusterPoints) {
+    const markers = state.points.map((point) => point.marker);
+    if (!state.markerClusterer) {
+      state.markerClusterer = new MarkerClusterer({
+        map: state.map,
+        markers,
+        renderer: pointClusterRenderer,
+      });
+    } else {
+      state.markerClusterer.clearMarkers(true);
+      state.markerClusterer.addMarkers(markers);
+    }
+  } else if (state.markerClusterer) {
+    state.markerClusterer.setMap(null);
+    state.markerClusterer = null;
+    state.points.forEach((point) => {
+      point.marker.map = state.map;
+    });
+  }
+}
+
+function setClusterPoints(enabled) {
+  state.clusterPoints = enabled;
+  $$("[data-cluster-points-toggle]").forEach((input) => {
+    input.checked = enabled;
+  });
+  syncPointClustering();
+}
+
 function renderAll() {
   cancelScheduledRefresh();
   recalculatePointStatuses();
@@ -1767,6 +1848,7 @@ function renderAll() {
   renderShapesList();
   renderPoints();
   updateShapeExport();
+  syncPointClustering();
 }
 
 function openClearMapConfirmation() {
@@ -1885,6 +1967,13 @@ function applyPointStatusResults(statuses) {
       }
     }
   });
+  // render() solo vuelve a dibujar si el algoritmo detecta que cambiaron las
+  // posiciones/zoom; el estado de proximidad no es parte de ese cálculo, así
+  // que para refrescar el color del cluster hay que forzar el redibujado de
+  // los íconos ya agrupados directamente.
+  if (typeof state.markerClusterer?.renderClusters === "function") {
+    state.markerClusterer.renderClusters();
+  }
 }
 
 const pointStatusEngine = createPointStatusEngine({
@@ -2232,6 +2321,11 @@ function bindUi() {
   });
   $("#edgeThresholdInput").addEventListener("change", (event) => {
     event.target.value = state.edgeThresholdMeters;
+  });
+
+  $$("[data-cluster-points-toggle]").forEach((input) => {
+    input.checked = state.clusterPoints;
+    input.addEventListener("change", (event) => setClusterPoints(event.target.checked));
   });
 
   document.addEventListener("keydown", (event) => {

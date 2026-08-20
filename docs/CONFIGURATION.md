@@ -10,7 +10,8 @@ Los archivos completos usan:
   "version": 2,
   "exportedAt": "2026-07-29T00:00:00.000Z",
   "settings": {
-    "edgeThresholdMeters": 20
+    "edgeThresholdMeters": 20,
+    "clusterPoints": false
   },
   "view": {
     "center": [-99.133209, 19.432608],
@@ -44,6 +45,9 @@ y utiliza JSON Schema Draft 2020-12.
 - `schema` debe ser exactamente `geocanvas-map-config`.
 - `version` debe ser `2` después de migrar.
 - `edgeThresholdMeters` admite valores de 1 a 10 000.
+- `clusterPoints` es opcional y booleano; ausente equivale a `false`. Es
+  aditivo (igual que `trajectory`): los archivos de versiones anteriores a
+  esta funcionalidad, sin el campo, siguen siendo válidos.
 - `view.center` sigue el orden `[longitud, latitud]`.
 - `view.zoom` admite valores de 0 a 30.
 - `name` es opcional y admite hasta 60 caracteres.

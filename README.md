@@ -26,6 +26,7 @@
 - [See it in action](#see-it-in-action)
 - [Features](#features)
 - [Point states](#point-states)
+- [Performance with many points](#performance-with-many-points)
 - [Quick start](#quick-start)
 - [Available scripts](#available-scripts)
 - [Architecture](#architecture)
@@ -72,6 +73,7 @@ RECTANGLE WKT, then opening a point's popup to read its coordinates.
 | **Full configuration files**         | Save the whole session (zones, points, view and settings) as a versioned, schema-validated JSON file.                                          |
 | **Optional trajectory export**       | Add timestamps and accuracy to the exported points to simulate a device moving along a path.                                                   |
 | **Background classification**        | Point-in-zone checks run on a Web Worker once a session grows past 500 comparisons, off the main thread.                                       |
+| **Optional point clustering**        | Off by default. Groups nearby points into clusters colored by their worst status, remembered in the configuration file.                        |
 
 ## Point states
 
@@ -88,6 +90,22 @@ the interface accepts values from **1 to 10,000 meters**.
 If zones overlap, the priority is `Inside > On edge > Outside`. For circles the distance
 compares the point to the center against the radius; for polygons and rectangles it's the
 minimum distance to any of the perimeter's segments.
+
+## Performance with many points
+
+Every point is a real `AdvancedMarkerElement`, a DOM element rather than a canvas sprite,
+so each one carries a real rendering and event-listener cost. Google doesn't publish a hard
+number, but expect visible slowdown starting somewhere in the low thousands of points, worse
+on mobile. Point-in-zone classification itself isn't the bottleneck; it already moves to a
+Web Worker past 500 comparisons ([Point states](#point-states)).
+
+The **Agrupar puntos en clusters** toggle (off by default) groups nearby points using
+[`@googlemaps/markerclusterer`](https://github.com/googlemaps/js-markerclusterer). A cluster
+is colored by the worst status among its members (outside > edge > inside), so the alert
+signal survives zooming out. The toggle lives in the sidebar and in the Data modal, and its
+state is remembered in `settings.clusterPoints` in the configuration file. Clustering
+addresses marker rendering only; the points list in the sidebar still renders one row per
+point.
 
 ## Quick start
 
@@ -200,26 +218,29 @@ The full data flow, update cycle and module boundaries are documented in
 
 ## Technologies
 
-| Technology                 | Used for                                                              |
-| -------------------------- | --------------------------------------------------------------------- |
-| HTML5                      | Semantic structure of the application and modals                      |
-| CSS3                       | Responsive layout, visual states and components                       |
-| JavaScript ES Modules      | Separate modules for the map, UI, geometry, formats and configuration |
-| Web Workers                | Point classification off the main thread on large sessions            |
-| Ajv 8                      | Configuration file validation via JSON Schema                         |
-| Google Maps JavaScript API | Map, polygons, circles, bounds and InfoWindow                         |
-| Advanced Markers           | Draggable, clickable markers                                          |
-| Vite 7                     | Development server and build                                          |
-| Vitest                     | Unit tests for geometry, formats and migrations                       |
-| Playwright                 | End-to-end tests for the main flows in Chromium                       |
-| ESLint and Prettier        | Static analysis and reproducible formatting                           |
-| GitHub Actions             | Lint, coverage, build and E2E tests on every commit/PR                |
-| Node.js                    | Publishing artifact preparation script                                |
-| Lucide 0.468.0             | Iconography loaded from a CDN                                         |
-| Google Fonts               | Manrope and DM Mono typefaces                                         |
-| KML                        | Zone and point import/export, parsed and generated without a library  |
+| Technology                    | Used for                                                              |
+| ----------------------------- | --------------------------------------------------------------------- |
+| HTML5                         | Semantic structure of the application and modals                      |
+| CSS3                          | Responsive layout, visual states and components                       |
+| JavaScript ES Modules         | Separate modules for the map, UI, geometry, formats and configuration |
+| Web Workers                   | Point classification off the main thread on large sessions            |
+| Ajv 8                         | Configuration file validation via JSON Schema                         |
+| Google Maps JavaScript API    | Map, polygons, circles, bounds and InfoWindow                         |
+| Advanced Markers              | Draggable, clickable markers                                          |
+| @googlemaps/markerclusterer 2 | Optional point clustering, off by default                             |
+| Vite 7                        | Development server and build                                          |
+| Vitest                        | Unit tests for geometry, formats and migrations                       |
+| Playwright                    | End-to-end tests for the main flows in Chromium                       |
+| ESLint and Prettier           | Static analysis and reproducible formatting                           |
+| GitHub Actions                | Lint, coverage, build and E2E tests on every commit/PR                |
+| Node.js                       | Publishing artifact preparation script                                |
+| Lucide 0.468.0                | Iconography loaded from a CDN                                         |
+| Google Fonts                  | Manrope and DM Mono typefaces                                         |
+| KML                           | Zone and point import/export, parsed and generated without a library  |
 
-No frontend framework, database, backend or external geospatial library is used.
+No frontend framework, database or backend is used. `@googlemaps/markerclusterer`, Google's
+own official library, is the only runtime dependency beyond Ajv; no external geospatial
+library is used for geometry math.
 
 ## Data formats
 
