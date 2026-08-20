@@ -10,17 +10,18 @@ import {
   polygonAreaSquareMeters,
   polygonBoundsLiteral,
   projectToLocalMeters,
+  rectangleVertices,
   roundCoordinate,
   transformVerticesToBounds,
 } from "./src/geometry.js";
 import {
-  parsePointsGeoJson,
-  parsePointsWkt,
-  parseZonesGeoJson,
+  getFormat,
   parseZonesWkt,
   pointToWkt,
+  pointsToKmlDocument,
   zoneDescriptorToEditableWkt,
   zoneDescriptorToGeoJson,
+  zonesToKmlDocument,
 } from "./src/formats.js";
 import {
   CURRENT_CONFIG_VERSION,
@@ -59,6 +60,8 @@ const state = {
   polygonVertices: [],
   circleDraft: null,
   circleCenter: null,
+  rectangleDraft: null,
+  rectangleCorner: null,
   resizeBox: null,
   refreshFrame: null,
   pendingRefresh: {
@@ -72,6 +75,7 @@ const state = {
   nameCounters: {
     polygon: 0,
     circle: 0,
+    rectangle: 0,
     point: 0,
   },
 };
@@ -143,6 +147,7 @@ function setMode(mode) {
       "Esc",
     ],
     circle: ["Haz clic en el centro y después en el borde", "Esc"],
+    rectangle: ["Haz clic en una esquina y después en la esquina opuesta", "Esc"],
     point: ["Haz clic en el mapa para agregar puntos", "Esc"],
   };
   const [text, key] = instructions[mode];
@@ -168,10 +173,15 @@ function cancelDraft() {
   if (state.circleDraft) {
     state.circleDraft.setMap(null);
   }
+  if (state.rectangleDraft) {
+    state.rectangleDraft.setMap(null);
+  }
   state.polygonDraft = null;
   state.polygonVertices = [];
   state.circleDraft = null;
   state.circleCenter = null;
+  state.rectangleDraft = null;
+  state.rectangleCorner = null;
 }
 
 function attachMapInteractions() {
@@ -182,6 +192,8 @@ function attachMapInteractions() {
         handlePolygonClick(event.latLng);
       } else if (state.mode === "circle") {
         handleCircleClick(event.latLng);
+      } else if (state.mode === "rectangle") {
+        handleRectangleClick(event.latLng);
       } else if (state.mode === "point") {
         addPoint(latLngLiteral(event.latLng));
       } else {
@@ -196,6 +208,11 @@ function attachMapInteractions() {
       if (state.mode === "circle" && state.circleDraft && state.circleCenter) {
         state.circleDraft.setRadius(
           distanceMeters(state.circleCenter, latLngLiteral(event.latLng)),
+        );
+      }
+      if (state.mode === "rectangle" && state.rectangleDraft && state.rectangleCorner) {
+        state.rectangleDraft.setBounds(
+          boundsFromCorners(state.rectangleCorner, latLngLiteral(event.latLng)),
         );
       }
     }),
@@ -309,13 +326,74 @@ function handleCircleClick(latLng) {
   setMode("select");
 }
 
+function boundsFromCorners(a, b) {
+  return {
+    north: Math.max(a.lat, b.lat),
+    south: Math.min(a.lat, b.lat),
+    east: Math.max(a.lng, b.lng),
+    west: Math.min(a.lng, b.lng),
+  };
+}
+
+function createRectangleOverlay(bounds, { draft = false } = {}) {
+  return new google.maps.Rectangle({
+    map: state.map,
+    bounds,
+    clickable: !draft,
+    strokeColor: "#7c3aed",
+    strokeOpacity: 1,
+    strokeWeight: 2,
+    fillColor: "#c4b5fd",
+    fillOpacity: draft ? 0.2 : 0.28,
+    editable: false,
+    draggable: false,
+    zIndex: draft ? 50 : 20,
+  });
+}
+
+function handleRectangleClick(latLng) {
+  const point = latLngLiteral(latLng);
+  if (!state.rectangleCorner) {
+    state.rectangleCorner = point;
+    state.rectangleDraft = createRectangleOverlay(boundsFromCorners(point, point), {
+      draft: true,
+    });
+    $("#drawInstructionText").textContent =
+      "Mueve el cursor y haz clic para definir la esquina opuesta";
+    return;
+  }
+
+  const bounds = boundsFromCorners(state.rectangleCorner, point);
+  state.rectangleDraft?.setMap(null);
+  if (bounds.north === bounds.south || bounds.east === bounds.west) {
+    showToast("Elige una esquina distinta a la primera", "triangle-alert");
+    state.rectangleDraft = null;
+    state.rectangleCorner = null;
+    $("#drawInstructionText").textContent =
+      "Haz clic en una esquina y después en la esquina opuesta";
+    return;
+  }
+
+  const overlay = createRectangleOverlay(bounds);
+  state.rectangleDraft = null;
+  state.rectangleCorner = null;
+  addShape("rectangle", overlay);
+  setMode("select");
+}
+
+const SHAPE_DEFAULT_NAMES = {
+  polygon: "Polígono",
+  circle: "Círculo",
+  rectangle: "Rectángulo",
+};
+
 function addShape(type, overlay, { render = true, select = true } = {}) {
   state.nameCounters[type] += 1;
   const count = state.nameCounters[type];
   const shape = {
     id: `shape-${state.idCounter++}`,
     type,
-    name: type === "polygon" ? `Polígono ${count}` : `Círculo ${count}`,
+    name: `${SHAPE_DEFAULT_NAMES[type]} ${count}`,
     overlay,
     eventHandles: [],
   };
@@ -348,38 +426,41 @@ function addShape(type, overlay, { render = true, select = true } = {}) {
       shape.eventHandles.push(path.addListener(eventName, () => scheduleMapRefresh()));
     });
     shape.eventHandles.push(overlay.addListener("dragend", () => scheduleMapRefresh()));
-  } else {
+  } else if (type === "circle") {
     ["center_changed", "radius_changed"].forEach((eventName) => {
       shape.eventHandles.push(
         overlay.addListener(eventName, () => scheduleMapRefresh()),
       );
     });
+  } else {
+    shape.eventHandles.push(
+      overlay.addListener("bounds_changed", () => scheduleMapRefresh()),
+    );
   }
 
   if (select) selectShape(shape.id);
   if (render) renderAll();
 }
 
+const SHAPE_SELECTION_OPACITY = {
+  polygon: { selected: 0.34, unselected: 0.28 },
+  circle: { selected: 0.31, unselected: 0.25 },
+  rectangle: { selected: 0.31, unselected: 0.25 },
+};
+
 function selectShape(id) {
   hideResizeBox();
   state.selectedShapeId = id;
   state.shapes.forEach((shape) => {
     const selected = shape.id === id;
+    const opacity = SHAPE_SELECTION_OPACITY[shape.type];
     shape.overlay.setEditable(selected);
     shape.overlay.setDraggable(selected);
-    if (shape.type === "polygon") {
-      shape.overlay.setOptions({
-        strokeWeight: selected ? 3 : 2,
-        fillOpacity: selected ? 0.34 : 0.28,
-        zIndex: selected ? 30 : 20,
-      });
-    } else {
-      shape.overlay.setOptions({
-        strokeWeight: selected ? 3 : 2,
-        fillOpacity: selected ? 0.31 : 0.25,
-        zIndex: selected ? 30 : 20,
-      });
-    }
+    shape.overlay.setOptions({
+      strokeWeight: selected ? 3 : 2,
+      fillOpacity: selected ? opacity.selected : opacity.unselected,
+      zIndex: selected ? 30 : 20,
+    });
   });
   const selectedShape = state.shapes.find((item) => item.id === id);
   if (selectedShape && selectedShape.type === "polygon") {
@@ -544,6 +625,9 @@ function shapeSummary(shape) {
     const path = getPolygonCoordinates(shape.overlay);
     return `${path.length} vértices`;
   }
+  if (shape.type === "rectangle") {
+    return "4 vértices";
+  }
   return `Radio ${formatDistance(shape.overlay.getRadius())}`;
 }
 
@@ -570,6 +654,8 @@ function createShapeListElement() {
   return element;
 }
 
+const SHAPE_LIST_ICONS = { polygon: "pentagon", circle: "circle", rectangle: "square" };
+
 function updateShapeListElement(element, shape) {
   element.className = `list-item ${
     shape.id === state.selectedShapeId ? "selected" : ""
@@ -578,7 +664,7 @@ function updateShapeListElement(element, shape) {
   const symbol = element.querySelector(".item-symbol");
   symbol.className = `item-symbol ${shape.type}`;
   const icon = symbol.querySelector("i, svg");
-  icon?.setAttribute("data-lucide", shape.type === "polygon" ? "pentagon" : "circle");
+  icon?.setAttribute("data-lucide", SHAPE_LIST_ICONS[shape.type]);
   element.querySelector(".item-copy strong").textContent = shape.name;
   element.querySelector(".item-copy small").textContent = shapeSummary(shape);
 
@@ -613,7 +699,7 @@ function focusShape(id) {
   const shape = state.shapes.find((item) => item.id === id);
   if (!shape || !state.map) return;
   selectShape(id);
-  if (shape.type === "circle") {
+  if (shape.type === "circle" || shape.type === "rectangle") {
     state.map.fitBounds(shape.overlay.getBounds(), 80);
     return;
   }
@@ -629,6 +715,16 @@ function getPolygonCoordinates(overlay) {
     .map((position) => latLngLiteral(position));
 }
 
+function getRectangleCoordinates(overlay) {
+  return rectangleVertices(boundsEdges(overlay.getBounds()));
+}
+
+function getShapeCoordinates(shape) {
+  return shape.type === "polygon"
+    ? getPolygonCoordinates(shape.overlay)
+    : getRectangleCoordinates(shape.overlay);
+}
+
 function shapeDescriptor(shape) {
   if (shape.type === "circle") {
     return {
@@ -636,6 +732,13 @@ function shapeDescriptor(shape) {
       name: shape.name,
       center: latLngLiteral(shape.overlay.getCenter()),
       radiusMeters: shape.overlay.getRadius(),
+    };
+  }
+  if (shape.type === "rectangle") {
+    return {
+      type: "rectangle",
+      name: shape.name,
+      bounds: boundsEdges(shape.overlay.getBounds()),
     };
   }
   return {
@@ -669,13 +772,12 @@ function updateShapeExport() {
   }
 
   $("#selectedShapeTitle").textContent = shape.name;
-  $("#selectedShapeType").textContent =
-    shape.type === "polygon" ? "Polígono" : "Círculo";
+  $("#selectedShapeType").textContent = SHAPE_DEFAULT_NAMES[shape.type];
   output.value =
     state.shapeFormat === "wkt" ? shapeToEditableWkt(shape) : shapeToGeoJson(shape);
 
-  if (shape.type === "polygon") {
-    const coordinates = getPolygonCoordinates(shape.overlay);
+  if (shape.type === "polygon" || shape.type === "rectangle") {
+    const coordinates = getShapeCoordinates(shape);
     $("#shapeVertexCount").textContent = coordinates.length;
     $("#shapeMetricLabel").textContent = "Área aprox.";
     $("#shapeMetricValue").textContent = formatArea(
@@ -716,6 +818,8 @@ function applyShapeEdit() {
   hideResizeBox();
   if (shape.type === "polygon") {
     replacePolygonPath(shape.overlay, parsed.coordinates);
+  } else if (shape.type === "rectangle") {
+    shape.overlay.setBounds(parsed.bounds);
   } else {
     shape.overlay.setCenter(parsed.center);
     shape.overlay.setRadius(parsed.radiusMeters);
@@ -773,7 +877,7 @@ function shapeCenter(shape) {
   if (shape.type === "circle") {
     return latLngLiteral(shape.overlay.getCenter());
   }
-  const coordinates = getPolygonCoordinates(shape.overlay);
+  const coordinates = getShapeCoordinates(shape);
   const average = coordinates.reduce(
     (accumulator, point) => ({
       lat: accumulator.lat + point.lat,
@@ -821,7 +925,7 @@ function edgeDistanceAlongBearing(shape, center, bearing) {
     return shape.overlay.getRadius();
   }
 
-  const vertices = getPolygonCoordinates(shape.overlay);
+  const vertices = getShapeCoordinates(shape);
   const project = (coordinate) => projectToLocalMeters(coordinate, center);
   const bearingRadians = (bearing * Math.PI) / 180;
   const direction = { x: Math.sin(bearingRadians), y: Math.cos(bearingRadians) };
@@ -1219,11 +1323,7 @@ function openRenameModal(kind, id) {
   if (!entity) return;
   state.renameTarget = { kind, id };
   $("#renameEntityType").textContent =
-    kind === "shape"
-      ? entity.type === "polygon"
-        ? "Zona · Polígono"
-        : "Zona · Círculo"
-      : "Punto del mapa";
+    kind === "shape" ? `Zona · ${SHAPE_DEFAULT_NAMES[entity.type]}` : "Punto del mapa";
   $("#renameModalDescription").textContent =
     kind === "shape"
       ? "El nombre se actualizará en el inspector y en la exportación GeoJSON."
@@ -1367,36 +1467,69 @@ function zonesAsGeoJson() {
   );
 }
 
+function zonesAsKml() {
+  return zonesToKmlDocument(state.shapes.map((shape) => shapeDescriptor(shape)));
+}
+
+function pointsAsKml() {
+  return pointsToKmlDocument(
+    state.points.map((point) => ({
+      name: point.name,
+      position: latLngLiteral(point.marker.position),
+    })),
+  );
+}
+
+const DATA_FORMAT_UI = {
+  wkt: {
+    hint: 'JSON con WKT: { "name": "Zona Norte", "zona": "POLYGON (...)" }',
+    zonesHelp: "Objeto/arreglo JSON con zona, o WKT puro.",
+    pointsHelp: "Objeto/arreglo JSON con punto, o POINT puro.",
+    zonesPlaceholder:
+      '[\n  {\n    "name": "Zona Norte",\n    "zona": "POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))"\n  }\n]',
+    pointsPlaceholder:
+      '[\n  {\n    "name": "Equipo 01",\n    "punto": "POINT (-99.133209 19.432608)"\n  }\n]',
+  },
+  geojson: {
+    hint: "El nombre se lee desde properties.name de cada Feature.",
+    zonesHelp: "FeatureCollection con Polygon o Circle.",
+    pointsHelp: "FeatureCollection con geometrías Point.",
+    zonesPlaceholder: '{\n  "type": "FeatureCollection",\n  "features": []\n}',
+    pointsPlaceholder: '{\n  "type": "FeatureCollection",\n  "features": []\n}',
+  },
+  kml: {
+    hint: "El nombre se lee desde el <name> de cada Placemark.",
+    zonesHelp: "Documento KML con Placemark > Polygon.",
+    pointsHelp: "Documento KML con Placemark > Point.",
+    zonesPlaceholder:
+      '<?xml version="1.0" encoding="UTF-8"?>\n<kml><Document>\n  <Placemark>\n    <name>Zona Norte</name>\n    <Polygon><outerBoundaryIs><LinearRing><coordinates>-99.14,19.43,0 -99.13,19.44,0 -99.12,19.43,0 -99.14,19.43,0</coordinates></LinearRing></outerBoundaryIs></Polygon>\n  </Placemark>\n</Document></kml>',
+    pointsPlaceholder:
+      '<?xml version="1.0" encoding="UTF-8"?>\n<kml><Document>\n  <Placemark>\n    <name>Equipo 01</name>\n    <Point><coordinates>-99.133209,19.432608,0</coordinates></Point>\n  </Placemark>\n</Document></kml>',
+  },
+};
+
+const DATA_FORMAT_SERIALIZERS = {
+  wkt: { zones: zonesAsWkt, points: pointsAsNamedWkt },
+  geojson: { zones: zonesAsGeoJson, points: pointsAsGeoJson },
+  kml: { zones: zonesAsKml, points: pointsAsKml },
+};
+
 function updateDataFormatUi() {
   $$("[data-data-format]").forEach((button) => {
     button.classList.toggle("active", button.dataset.dataFormat === state.dataFormat);
   });
-  const isWkt = state.dataFormat === "wkt";
-  $("#dataFormatHint").textContent = isWkt
-    ? 'JSON con WKT: { "name": "Zona Norte", "zona": "POLYGON (...)" }'
-    : "El nombre se lee desde properties.name de cada Feature.";
-  $("#zonesInputHelp").textContent = isWkt
-    ? "Objeto/arreglo JSON con zona, o WKT puro."
-    : "FeatureCollection con Polygon o Circle.";
-  $("#pointsInputHelp").textContent = isWkt
-    ? "Objeto/arreglo JSON con punto, o POINT puro."
-    : "FeatureCollection con geometrías Point.";
-  $("#zonesDataInput").placeholder = isWkt
-    ? '[\n  {\n    "name": "Zona Norte",\n    "zona": "POLYGON ((-99.14 19.43, -99.13 19.44, -99.12 19.43, -99.14 19.43))"\n  }\n]'
-    : '{\n  "type": "FeatureCollection",\n  "features": []\n}';
-  $("#pointsDataInput").placeholder = isWkt
-    ? '[\n  {\n    "name": "Equipo 01",\n    "punto": "POINT (-99.133209 19.432608)"\n  }\n]'
-    : '{\n  "type": "FeatureCollection",\n  "features": []\n}';
+  const ui = DATA_FORMAT_UI[state.dataFormat];
+  $("#dataFormatHint").textContent = ui.hint;
+  $("#zonesInputHelp").textContent = ui.zonesHelp;
+  $("#pointsInputHelp").textContent = ui.pointsHelp;
+  $("#zonesDataInput").placeholder = ui.zonesPlaceholder;
+  $("#pointsDataInput").placeholder = ui.pointsPlaceholder;
 }
 
 function populateDataListsFromMap() {
-  if (state.dataFormat === "wkt") {
-    $("#zonesDataInput").value = zonesAsWkt();
-    $("#pointsDataInput").value = pointsAsNamedWkt();
-  } else {
-    $("#zonesDataInput").value = zonesAsGeoJson();
-    $("#pointsDataInput").value = pointsAsGeoJson();
-  }
+  const serializer = DATA_FORMAT_SERIALIZERS[state.dataFormat];
+  $("#zonesDataInput").value = serializer.zones();
+  $("#pointsDataInput").value = serializer.points();
   $("#dataError").textContent = "";
 }
 
@@ -1431,11 +1564,17 @@ function createCircleOverlay(center, radiusMeters) {
   });
 }
 
+function createOverlayForZoneDescriptor(descriptor) {
+  if (descriptor.type === "polygon")
+    return createPolygonOverlay(descriptor.coordinates);
+  if (descriptor.type === "circle") {
+    return createCircleOverlay(descriptor.center, descriptor.radiusMeters);
+  }
+  return createRectangleOverlay(descriptor.bounds);
+}
+
 function addZoneDescriptor(descriptor, { render = true } = {}) {
-  const overlay =
-    descriptor.type === "polygon"
-      ? createPolygonOverlay(descriptor.coordinates)
-      : createCircleOverlay(descriptor.center, descriptor.radiusMeters);
+  const overlay = createOverlayForZoneDescriptor(descriptor);
   addShape(descriptor.type, overlay, { render, select: render });
   if (descriptor.name)
     state.shapes.at(-1).name = String(descriptor.name).slice(0, MAX_NAME_LENGTH);
@@ -1478,14 +1617,9 @@ function loadDataLists() {
     return;
   }
   try {
-    const zones =
-      state.dataFormat === "wkt"
-        ? parseZonesWkt($("#zonesDataInput").value)
-        : parseZonesGeoJson($("#zonesDataInput").value);
-    const points =
-      state.dataFormat === "wkt"
-        ? parsePointsWkt($("#pointsDataInput").value)
-        : parsePointsGeoJson($("#pointsDataInput").value);
+    const format = getFormat(state.dataFormat);
+    const zones = format.parseZonesText($("#zonesDataInput").value);
+    const points = format.parsePointsText($("#pointsDataInput").value);
     if (!zones.length && !points.length) {
       throw new Error("Agrega al menos una zona o un punto.");
     }
@@ -1672,7 +1806,7 @@ function fitAll({ preferShapes = false } = {}) {
 
   state.shapes.forEach((shape) => {
     hasObjects = true;
-    if (shape.type === "circle") {
+    if (shape.type === "circle" || shape.type === "rectangle") {
       bounds.union(shape.overlay.getBounds());
     } else {
       shape.overlay.getPath().forEach((vertex) => bounds.extend(vertex));
@@ -1719,6 +1853,12 @@ function buildZoneEvaluation(shape) {
       type: "circle",
       center: latLngLiteral(shape.overlay.getCenter()),
       radiusMeters: shape.overlay.getRadius(),
+    };
+  }
+  if (shape.type === "rectangle") {
+    return {
+      type: "rectangle",
+      bounds: boundsEdges(shape.overlay.getBounds()),
     };
   }
   const vertices = getPolygonCoordinates(shape.overlay);

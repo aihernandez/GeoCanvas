@@ -108,6 +108,15 @@
             <button
               class="tool-button"
               type="button"
+              data-mode="rectangle"
+              data-tooltip="Rectángulo"
+              aria-label="Dibujar rectángulo"
+            >
+              <i data-lucide="square"></i>
+            </button>
+            <button
+              class="tool-button"
+              type="button"
               data-mode="point"
               data-tooltip="Punto"
               aria-label="Agregar puntos"
@@ -600,6 +609,7 @@
           >
             <button class="active" type="button" data-data-format="wkt">WKT</button>
             <button type="button" data-data-format="geojson">GeoJSON</button>
+            <button type="button" data-data-format="kml">KML</button>
           </div>
         </div>
 

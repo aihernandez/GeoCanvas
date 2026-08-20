@@ -124,6 +124,76 @@ test("mantiene visible el polígono al mover su recuadro", async ({ page }) => {
     .toBe(true);
 });
 
+test("dibuja un rectángulo con dos clics y lo clasifica como zona", async ({
+  page,
+}) => {
+  await connectFakeMap(page);
+
+  await page.getByRole("button", { name: "Dibujar rectángulo" }).click();
+  await page.evaluate(() => {
+    globalThis.__fakeMap.emit("click", {
+      latLng: { lat: () => 19.43, lng: () => -99.14 },
+    });
+  });
+  await page.evaluate(() => {
+    globalThis.__fakeMap.emit("click", {
+      latLng: { lat: () => 19.44, lng: () => -99.13 },
+    });
+  });
+
+  await expect(page.locator("#shapeCount")).toHaveText("1");
+  await expect(
+    page.locator("#shapesList").getByText("Rectángulo 1", { exact: true }),
+  ).toBeVisible();
+
+  const bounds = await page.evaluate(() => {
+    const rectangleBounds = globalThis.__lastFakeRectangle.getBounds();
+    return {
+      north: rectangleBounds.getNorthEast().lat(),
+      east: rectangleBounds.getNorthEast().lng(),
+      south: rectangleBounds.getSouthWest().lat(),
+      west: rectangleBounds.getSouthWest().lng(),
+    };
+  });
+  expect(bounds.north).toBeCloseTo(19.44);
+  expect(bounds.south).toBeCloseTo(19.43);
+  expect(bounds.east).toBeCloseTo(-99.13);
+  expect(bounds.west).toBeCloseTo(-99.14);
+});
+
+test("importa una zona KML con rectángulo y círculo", async ({ page }) => {
+  await connectFakeMap(page);
+
+  await page.getByRole("button", { name: "Datos" }).click();
+  await page.locator('[data-data-format="kml"]').click();
+  await page.locator("#zonesDataInput").fill(
+    `<?xml version="1.0"?><kml><Document>
+        <Placemark><name>Bodega</name><ExtendedData>
+          <Data name="shape"><value>Rectangle</value></Data>
+          <Data name="west"><value>-99.14</value></Data>
+          <Data name="south"><value>19.43</value></Data>
+          <Data name="east"><value>-99.13</value></Data>
+          <Data name="north"><value>19.44</value></Data>
+        </ExtendedData><Polygon><outerBoundaryIs><LinearRing><coordinates>-99.14,19.44,0 -99.13,19.44,0 -99.13,19.43,0 -99.14,19.43,0 -99.14,19.44,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+        <Placemark><name>Cobertura</name><ExtendedData>
+          <Data name="shape"><value>Circle</value></Data>
+          <Data name="centerLng"><value>-99.133209</value></Data>
+          <Data name="centerLat"><value>19.432608</value></Data>
+          <Data name="radiusMeters"><value>250</value></Data>
+        </ExtendedData><Polygon><outerBoundaryIs><LinearRing><coordinates>-99.133209,19.434854,0 -99.133209,19.430362,0 -99.135590,19.432608,0 -99.133209,19.434854,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+      </Document></kml>`,
+  );
+  await page.getByRole("button", { name: "Cargar listas" }).click();
+
+  await expect(page.locator("#shapeCount")).toHaveText("2");
+  await expect(
+    page.locator("#shapesList").getByText("Bodega", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator("#shapesList").getByText("Cobertura", { exact: true }),
+  ).toBeVisible();
+});
+
 test("limpia puntos usando la confirmación integrada", async ({ page }) => {
   await connectFakeMap(page);
 

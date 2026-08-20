@@ -889,6 +889,11 @@ kbd {
   background: #e7ecff;
 }
 
+.item-symbol.rectangle {
+  color: #6d28d9;
+  background: #ede9fe;
+}
+
 .item-symbol.point {
   color: #ab452f;
   background: var(--coral-soft);

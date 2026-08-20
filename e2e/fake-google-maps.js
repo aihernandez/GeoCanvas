@@ -228,6 +228,7 @@ export async function installFakeGoogleMaps(page) {
           constructor(options = {}) {
             super();
             this.map = options.map;
+            this.options = options;
             this.bounds =
               options.bounds instanceof FakeLatLngBounds
                 ? options.bounds
@@ -239,13 +240,85 @@ export async function installFakeGoogleMaps(page) {
             return this.bounds;
           }
 
+          setBounds(bounds) {
+            this.bounds =
+              bounds instanceof FakeLatLngBounds ? bounds : new FakeLatLngBounds(bounds);
+            this.emit("bounds_changed");
+          }
+
           setMap(map) {
             this.map = map;
+          }
+
+          setEditable(editable) {
+            this.editable = editable;
+          }
+
+          setDraggable(draggable) {
+            this.draggable = draggable;
+          }
+
+          setOptions(options) {
+            Object.assign(this.options, options);
           }
 
           simulateBoundsChange(bounds) {
             this.bounds = new FakeLatLngBounds(bounds);
             this.emit("bounds_changed");
+          }
+        }
+
+        class FakeCircle extends FakeEventSource {
+          constructor(options = {}) {
+            super();
+            this.map = options.map;
+            this.options = options;
+            this.center = toLatLng(options.center ?? { lat: 0, lng: 0 });
+            this.radius = options.radius ?? 0;
+            window.__lastFakeCircle = this;
+          }
+
+          getCenter() {
+            return this.center;
+          }
+
+          getRadius() {
+            return this.radius;
+          }
+
+          setCenter(center) {
+            this.center = toLatLng(center);
+            this.emit("center_changed");
+          }
+
+          setRadius(radius) {
+            this.radius = radius;
+            this.emit("radius_changed");
+          }
+
+          setMap(map) {
+            this.map = map;
+          }
+
+          setEditable(editable) {
+            this.editable = editable;
+          }
+
+          setDraggable(draggable) {
+            this.draggable = draggable;
+          }
+
+          setOptions(options) {
+            Object.assign(this.options, options);
+          }
+
+          getBounds() {
+            return new FakeLatLngBounds({
+              north: this.center.lat(),
+              south: this.center.lat(),
+              east: this.center.lng(),
+              west: this.center.lng(),
+            });
           }
         }
 
@@ -280,6 +353,7 @@ export async function installFakeGoogleMaps(page) {
           maps: {
             AdvancedMarkerElement: FakeAdvancedMarkerElement,
             CollisionBehavior: { REQUIRED: "required" },
+            Circle: FakeCircle,
             InfoWindow: FakeInfoWindow,
             LatLng: FakeLatLng,
             LatLngBounds: FakeLatLngBounds,
